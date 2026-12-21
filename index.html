@@ -1,0 +1,1085 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TESS-SCAD OS — Bare-Metal UEFI OpenSCAD &amp; 4D Tesseract</title>
+  <style>
+    :root {
+      --bg: #070b14;
+      --bg-elev: #0d1424;
+      --panel: rgba(13, 20, 36, 0.86);
+      --panel-solid: #10192d;
+      --text: #dceaff;
+      --muted: #8ea7c7;
+      --accent: #38d5ff;
+      --accent-2: #7c6cff;
+      --gold: #fff05a;
+      --border: rgba(120, 170, 230, 0.2);
+      --border-strong: rgba(56, 213, 255, 0.42);
+      --code-bg: #060911;
+      --shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+      --radius: 14px;
+      --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      line-height: 1.65;
+      overflow-x: hidden;
+    }
+
+    /* Ambient glow backdrop */
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background:
+        radial-gradient(ellipse 65% 45% at 78% 12%, rgba(56, 213, 255, 0.14), transparent 65%),
+        radial-gradient(ellipse 55% 40% at 15% 85%, rgba(124, 108, 255, 0.12), transparent 65%);
+      z-index: 0;
+    }
+
+    /* Top sticky navigation */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      backdrop-filter: blur(14px);
+      background: rgba(7, 11, 20, 0.78);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .topbar-inner {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0 24px;
+      height: 58px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 0.95rem;
+      letter-spacing: 0.04em;
+      color: var(--text);
+      text-decoration: none;
+    }
+
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      background: linear-gradient(135deg, var(--accent), var(--gold));
+      box-shadow: 0 0 12px rgba(56, 213, 255, 0.8);
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .nav-links a {
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 0.84rem;
+      padding: 6px 11px;
+      border-radius: 8px;
+      transition: color 0.15s, background 0.15s;
+    }
+
+    .nav-links a:hover {
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .container {
+      position: relative;
+      z-index: 1;
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Hero section with live 4D canvas */
+    .hero {
+      padding: 44px 0 36px;
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 28px;
+      align-items: center;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--accent);
+      background: rgba(56, 213, 255, 0.1);
+      border: 1px solid rgba(56, 213, 255, 0.28);
+      padding: 5px 11px;
+      border-radius: 999px;
+      margin-bottom: 16px;
+    }
+
+    h1 {
+      font-size: clamp(2.2rem, 4.4vw, 3.5rem);
+      line-height: 1.08;
+      letter-spacing: -0.025em;
+      margin-bottom: 16px;
+      background: linear-gradient(135deg, #ffffff 20%, #9ce8ff 65%, #b2a6ff 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .hero-lead {
+      font-size: 1.04rem;
+      color: var(--muted);
+      margin-bottom: 22px;
+      max-width: 58ch;
+    }
+
+    .hero-lead strong { color: var(--text); }
+
+    .pill-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 24px;
+    }
+
+    .pill {
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      color: var(--text);
+      background: var(--panel);
+      border: 1px solid var(--border);
+      padding: 5px 10px;
+      border-radius: 8px;
+    }
+
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 0.84rem;
+      font-weight: 600;
+      text-decoration: none;
+      padding: 10px 16px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      cursor: pointer;
+      transition: transform 0.15s, border-color 0.15s, background 0.15s;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, rgba(56, 213, 255, 0.22), rgba(124, 108, 255, 0.25));
+      border-color: var(--border-strong);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-1px);
+      border-color: var(--accent);
+    }
+
+    .btn-ghost {
+      background: var(--panel);
+      color: var(--text);
+    }
+
+    .btn-ghost:hover {
+      border-color: rgba(255, 255, 255, 0.35);
+    }
+
+    /* Viewport frame */
+    .viewport-card {
+      position: relative;
+      background: var(--code-bg);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      overflow: hidden;
+      box-shadow: var(--shadow);
+      aspect-ratio: 4 / 3;
+      min-height: 330px;
+    }
+
+    .viewport-bar {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 3;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      background: linear-gradient(to bottom, rgba(7, 11, 20, 0.88), rgba(7, 11, 20, 0));
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--accent);
+      pointer-events: none;
+    }
+
+    .viewport-controls {
+      pointer-events: auto;
+      display: flex;
+      gap: 6px;
+    }
+
+    .viewport-controls button {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      color: var(--text);
+      background: rgba(13, 20, 36, 0.85);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 3px 8px;
+      cursor: pointer;
+    }
+
+    .viewport-controls button:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    #fb {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+    }
+
+    .hud {
+      position: absolute;
+      left: 12px;
+      bottom: 10px;
+      right: 12px;
+      z-index: 3;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: #cfe8ff;
+      text-shadow: 0 1px 3px #000;
+      pointer-events: none;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Sections */
+    section {
+      padding: 52px 0;
+      border-top: 1px solid var(--border);
+    }
+
+    .section-header {
+      margin-bottom: 24px;
+    }
+
+    .section-tag {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--accent);
+      margin-bottom: 6px;
+    }
+
+    h2 {
+      font-size: clamp(1.5rem, 2.6vw, 2.1rem);
+      letter-spacing: -0.02em;
+    }
+
+    .section-sub {
+      color: var(--muted);
+      margin-top: 6px;
+      max-width: 68ch;
+    }
+
+    /* Feature cards */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px;
+      backdrop-filter: blur(10px);
+    }
+
+    .card h3 {
+      font-size: 1.08rem;
+      margin-bottom: 10px;
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .card p, .card li {
+      color: var(--muted);
+      font-size: 0.94rem;
+    }
+
+    .card ul {
+      padding-left: 18px;
+      display: grid;
+      gap: 7px;
+    }
+
+    .card code, p code, td code, li code {
+      font-family: var(--font-mono);
+      font-size: 0.85em;
+      color: var(--accent);
+      background: rgba(56, 213, 255, 0.09);
+      padding: 1px 5px;
+      border-radius: 5px;
+    }
+
+    /* Presets */
+    .presets-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .preset-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .preset-num {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--gold);
+    }
+
+    .preset-card h3 {
+      font-size: 1rem;
+      color: #fff;
+    }
+
+    .preset-card p {
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+
+    /* Shortcuts & Tabs */
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .tab-btn {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      padding: 8px 14px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--muted);
+      cursor: pointer;
+    }
+
+    .tab-btn.active {
+      color: #070b14;
+      background: var(--accent);
+      border-color: var(--accent);
+      font-weight: 700;
+    }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .table-wrap {
+      overflow-x: auto;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 11px 16px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    th {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--accent);
+      background: rgba(255, 255, 255, 0.02);
+    }
+
+    tr:last-child td { border-bottom: none; }
+
+    td:first-child {
+      font-family: var(--font-mono);
+      font-size: 0.84rem;
+      color: #fff;
+      white-space: nowrap;
+    }
+
+    /* Code blocks & Project Tree */
+    pre {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      line-height: 1.6;
+      color: #cfe8ff;
+    }
+
+    .callout {
+      margin-top: 16px;
+      padding: 14px 18px;
+      border-left: 3px solid var(--accent);
+      background: rgba(56, 213, 255, 0.07);
+      border-radius: 0 10px 10px 0;
+      color: var(--text);
+      font-size: 0.92rem;
+    }
+
+    .steps-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    .step-block h3 {
+      font-size: 1rem;
+      margin-bottom: 8px;
+      color: #fff;
+    }
+
+    .step-block p {
+      color: var(--muted);
+      font-size: 0.92rem;
+      margin-bottom: 10px;
+    }
+
+    .step-block + .step-block { margin-top: 18px; }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 28px 0 44px;
+      color: var(--muted);
+      font-size: 0.86rem;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    @media (max-width: 980px) {
+      .hero, .grid-2, .steps-grid { grid-template-columns: 1fr; }
+      .presets-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 560px) {
+      .presets-grid { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#top">
+        <span class="brand-dot"></span>
+        <span>TESS-SCAD OS</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#features">Features</a>
+        <a href="#presets">Presets</a>
+        <a href="#controls">Controls</a>
+        <a href="#structure">Structure</a>
+        <a href="#build">QEMU Build</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container" id="top">
+    <section class="hero" style="border-top: none;">
+      <div>
+        <div class="eyebrow">aarch64 UEFI &middot; no_std &middot; BSP-CSG</div>
+        <h1>TESS-SCAD OS</h1>
+        <p class="hero-lead">
+          A bare-metal <strong>aarch64 UEFI</strong> operating system that works like
+          <strong>OpenSCAD</strong>: a live dual-pane CAD script editor and Z-buffered 3D BSP-CSG
+          renderer with keyboard and mouse controls to rotate, zoom, pan, and live-edit 3D models
+          without an underlying OS.
+        </p>
+        <div class="pill-row">
+          <span class="pill">BOOTAA64.EFI</span>
+          <span class="pill">Rust Nightly</span>
+          <span class="pill">r-efi = "4"</span>
+          <span class="pill">GOP + SimplePointer</span>
+          <span class="pill">4D Tesseract Live Demo</span>
+        </div>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="#build">Build &amp; Boot in QEMU</a>
+          <a class="btn btn-ghost" href="#controls">Keyboard &amp; Mouse Map</a>
+        </div>
+      </div>
+
+      <div class="viewport-card" title="Interactive 4D Tesseract KernelState Demo">
+        <div class="viewport-bar">
+          <span>[LIVE 4D VIEWPORT] tesseract.html</span>
+          <div class="viewport-controls">
+            <button type="button" id="btnReset4D">Reset Pose</button>
+            <button type="button" id="btnToggleSpin">Pause/Spin</button>
+          </div>
+        </div>
+        <canvas id="fb"></canvas>
+        <div class="hud" id="hud"></div>
+      </div>
+    </section>
+
+    <section id="features">
+      <div class="section-header">
+        <div class="section-tag">Architecture</div>
+        <h2>Features</h2>
+        <p class="section-sub">
+          Everything runs directly on UEFI firmware services with software rasterization,
+          arena-backed CSG booleans, and an embedded OpenSCAD evaluator.
+        </p>
+      </div>
+
+      <div class="grid-2">
+        <article class="card">
+          <h3>Bare-Metal UEFI (<code>#![no_std]</code>, <code>#![no_main]</code>)</h3>
+          <p>
+            Boots directly via UEFI (<code>BOOTAA64.EFI</code>) on <code>aarch64</code> hardware or
+            QEMU using the Graphics Output Protocol (GOP), <code>SimpleTextInput</code> /
+            <code>SimpleTextInputEx</code>, and <code>SimplePointer</code>.
+          </p>
+        </article>
+
+        <article class="card">
+          <h3>Dual-Pane OpenSCAD IDE</h3>
+          <ul>
+            <li><strong>Left Pane — Live Code Editor:</strong> Syntax-highlighted OpenSCAD editor with line numbers, error line indicator, cursor scrolling, auto-indent, and <code>INS</code>/<code>OVR</code> modes.</li>
+            <li><strong>Right Pane — 3D CAD Viewport:</strong> Double-buffered software 3D rasterizer with per-pixel Z-buffer, near-plane clipping, two-sided directional + hemisphere lighting, boundary edge rendering, X/Y/Z axes, ground grid, corner orientation triad, and Dark Studio / OpenSCAD Cornfield themes.</li>
+          </ul>
+        </article>
+
+        <article class="card" style="grid-column: 1 / -1;">
+          <h3>Built-in OpenSCAD Language &amp; BSP-CSG Engine</h3>
+          <ul>
+            <li><strong>Primitives:</strong> <code>cube</code>, <code>sphere</code>, <code>cylinder</code>, <code>cone</code>, <code>torus</code>, and <code>tesseract</code> (4D hypercube projection).</li>
+            <li><strong>CSG Combinators:</strong> <code>union()</code>, <code>difference()</code>, <code>intersection()</code> powered by an arena-backed BSP-tree CSG engine.</li>
+            <li><strong>Transforms:</strong> <code>translate</code>, <code>rotate</code> (Euler <code>[rx, ry, rz]</code> or axis-angle), <code>scale</code>, <code>mirror</code>, <code>color</code> (named colors, <code>#rrggbb</code>, or <code>[r, g, b]</code>).</li>
+            <li><strong>Language Constructs:</strong> Variables, <code>$fn</code>, <code>$t</code> (animation), <code>PI</code>, arithmetic/boolean/ternary expressions, <code>sin</code>/<code>cos</code>/<code>tan</code>/<code>atan2</code>/<code>sqrt</code>/<code>abs</code>/<code>min</code>/<code>max</code>/<code>pow</code>/<code>norm</code>/<code>cross</code> (trig in degrees), <code>for</code> loops (<code>[start : end]</code>, <code>[start : step : end]</code>, <code>[a, b, ...]</code>), <code>if</code>/<code>else</code>, user-defined <code>module</code>s with default arguments, and <code>*</code> / <code>#</code> modifiers.</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <section id="presets">
+      <div class="section-header">
+        <div class="section-tag">Built-in Scenes</div>
+        <h2>4 Built-in Presets (<code>F2</code>)</h2>
+        <p class="section-sub">Cycle through bundled parametric models directly inside TESS-SCAD OS.</p>
+      </div>
+
+      <div class="presets-grid">
+        <div class="preset-card">
+          <span class="preset-num">PRESET 01</span>
+          <h3>CSG Bracket</h3>
+          <p>Boolean <code>difference()</code> + <code>union()</code> mounting bracket with <code>for</code>-loop bolt holes and torus collar.</p>
+        </div>
+        <div class="preset-card">
+          <span class="preset-num">PRESET 02</span>
+          <h3>Gear &amp; Rotor</h3>
+          <p>Parametric <code>for</code>-loop gear teeth with animated <code>$t</code> rotation.</p>
+        </div>
+        <div class="preset-card">
+          <span class="preset-num">PRESET 03</span>
+          <h3>Tesseract 4D</h3>
+          <p>Animated 4D hypercube inside an OpenSCAD gimbal ring.</p>
+        </div>
+        <div class="preset-card">
+          <span class="preset-num">PRESET 04</span>
+          <h3>Spiral Tower</h3>
+          <p>Parametric <code>module</code> + <code>for</code>-loop helix.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="controls">
+      <div class="section-header">
+        <div class="section-tag">Input Reference</div>
+        <h2>Keyboard &amp; Mouse Controls</h2>
+        <p class="section-sub">Switch between global shortcuts, viewport navigation, and code editor bindings.</p>
+      </div>
+
+      <div class="tabs" role="tablist">
+        <button class="tab-btn active" role="tab" aria-selected="true" data-tab="global">Global Shortcuts</button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="viewport">3D Viewport ([TAB:VIEW])</button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="editor">Code Editor ([TAB:EDIT])</button>
+      </div>
+
+      <div class="tab-panel active" id="tab-global">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Key</th><th>Action</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>Tab</code> / <code>F6</code></td><td>Switch focus between <strong>3D Viewport</strong> (default on boot) and <strong>Code Editor</strong></td></tr>
+              <tr><td><code>Esc</code></td><td>Close help overlay or return focus to <strong>3D Viewport</strong></td></tr>
+              <tr><td><code>F5</code></td><td>Recompile and refresh 3D preview</td></tr>
+              <tr><td><code>F2</code> / <code>F9</code></td><td>Cycle built-in OpenSCAD presets</td></tr>
+              <tr><td><code>F1</code></td><td>Toggle on-screen keyboard help overlay</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="tab-panel" id="tab-viewport">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Key / Input</th><th>Action</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>Arrow Keys</code></td><td><strong>Rotate</strong> (Yaw / Pitch) in Orbit mode, or <strong>Move/Pan</strong> in Move mode</td></tr>
+              <tr><td><code>Shift + Arrow Keys</code></td><td><strong>Move / Pan</strong> camera target up/down/left/right</td></tr>
+              <tr><td><code>W</code> / <code>A</code> / <code>S</code> / <code>D</code></td><td><strong>Move / Pan</strong> camera target up/left/down/right</td></tr>
+              <tr><td><code>Q</code> / <code>E</code></td><td>Move target along <code>Z</code> up/down</td></tr>
+              <tr><td><code>M</code></td><td>Toggle Arrow Keys between <strong>Orbit (Rotate)</strong> and <strong>Move (Pan)</strong></td></tr>
+              <tr><td><code>+</code> / <code>=</code> and <code>-</code> / <code>_</code></td><td><strong>Zoom</strong> in / out</td></tr>
+              <tr><td><code>Page Up</code> / <code>Page Down</code></td><td><strong>Zoom</strong> in / out (larger step)</td></tr>
+              <tr><td><code>Ctrl + Up / Down</code></td><td><strong>Zoom</strong> in / out</td></tr>
+              <tr><td><code>Ctrl + Left / Right</code></td><td>Roll camera</td></tr>
+              <tr><td><code>I</code> / <code>J</code> / <code>K</code> / <code>L</code></td><td>Alternate one-hand orbit controls</td></tr>
+              <tr><td><code>1</code> – <code>7</code></td><td>Standard camera views (Front, Back, Left, Right, Top, Bottom, Isometric)</td></tr>
+              <tr><td><code>R</code> / <code>0</code> / <code>Home</code></td><td>Reset camera pose</td></tr>
+              <tr><td><code>P</code></td><td>Toggle Perspective / Orthographic projection</td></tr>
+              <tr><td><code>Z</code></td><td>Cycle render mode (<code>Solid+Edges</code> &rarr; <code>Solid</code> &rarr; <code>Wireframe</code>)</td></tr>
+              <tr><td><code>X</code> / <code>G</code></td><td>Toggle X/Y/Z Axes / Ground Grid</td></tr>
+              <tr><td><code>C</code></td><td>Toggle Dark Studio / OpenSCAD Cornfield theme</td></tr>
+              <tr><td><code>Space</code> / <code>T</code></td><td>Toggle <code>$t</code> animation and turntable spin</td></tr>
+              <tr><td><code>Enter</code></td><td>Switch focus to <strong>Code Editor</strong></td></tr>
+              <tr><td>Mouse</td><td>Left-drag: Rotate &middot; Right-drag: Pan &middot; Wheel: Zoom &middot; Click pane/bar: Focus</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="tab-panel" id="tab-editor">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Key</th><th>Action</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>Arrow Keys</code></td><td>Move text cursor</td></tr>
+              <tr><td><code>Alt + Arrows</code> / <code>Ctrl + Arrows</code></td><td>Rotate 3D viewport without leaving the editor</td></tr>
+              <tr><td><code>Ctrl + =</code> / <code>Ctrl + -</code></td><td>Zoom 3D viewport without leaving the editor</td></tr>
+              <tr><td><code>Home</code> / <code>End</code></td><td>Jump to start / end of line</td></tr>
+              <tr><td><code>Page Up</code> / <code>Page Down</code></td><td>Jump 8 lines up / down</td></tr>
+              <tr><td><code>Insert</code></td><td>Toggle <code>INS</code> / <code>OVR</code> mode</td></tr>
+              <tr><td><code>Backspace</code> / <code>Delete</code></td><td>Delete character before / at cursor</td></tr>
+              <tr><td><code>Enter</code></td><td>Insert newline with auto-indentation</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="structure">
+      <div class="section-header">
+        <div class="section-tag">Repository Layout</div>
+        <h2>Project Structure</h2>
+      </div>
+      <pre>.
+├── .cargo/config.toml   # Sets default target = "aarch64-unknown-uefi"
+├── Cargo.toml           # Crate manifest (r-efi = "4")
+├── src/
+│   ├── main.rs          # UEFI entry point, pool allocations, input &amp; main loop
+│   ├── scad.rs          # OpenSCAD lexer, recursive-descent evaluator &amp; presets
+│   ├── csg.rs           # Triangle/line mesh, BSP-tree CSG &amp; coplanar edge cleanup
+│   ├── render.rs        # Z-buffered 3D rasterizer, OpenSCAD viewport &amp; editor UI
+│   ├── math.rs          # no_std f64 trig/pow/sqrt, Vec3, Mat4 transforms
+│   └── font.rs          # 8x16 printable ASCII bitmap font
+├── tess-os.img          # Bootable 64 MB FAT32 EFI disk image (::/EFI/BOOT/BOOTAA64.EFI)
+└── tesseract.html       # Companion standalone HTML/Canvas 4D tesseract prototype</pre>
+    </section>
+
+    <section id="build">
+      <div class="section-header">
+        <div class="section-tag">Toolchain &amp; Emulation</div>
+        <h2>Building &amp; Running in QEMU</h2>
+      </div>
+
+      <div class="steps-grid">
+        <div>
+          <div class="step-block">
+            <h3>Prerequisites</h3>
+            <p>
+              <strong>Rust Nightly</strong> (uses <code>#![feature(explicit_tail_calls)]</code>) with the
+              <code>aarch64-unknown-uefi</code> target:
+            </p>
+            <pre>rustup target add aarch64-unknown-uefi</pre>
+            <p style="margin-top: 10px;">
+              <strong>mtools</strong> (<code>mcopy</code>) to update the FAT32 disk image <code>tess-os.img</code>, plus
+              <strong>QEMU</strong> (<code>qemu-system-aarch64</code>) and EDK2 AArch64 UEFI firmware
+              (e.g. via Homebrew on macOS: <code>brew install qemu mtools</code>).
+            </p>
+          </div>
+
+          <div class="step-block">
+            <h3>Build &amp; Update Disk Image</h3>
+            <pre>cargo build --release
+mcopy -o -i tess-os.img target/aarch64-unknown-uefi/release/tess-os-uefi.efi ::/EFI/BOOT/BOOTAA64.EFI</pre>
+          </div>
+        </div>
+
+        <div class="step-block">
+          <h3>Boot in QEMU (macOS Homebrew paths)</h3>
+          <pre>qemu-system-aarch64 \
+  -M virt \
+  -cpu cortex-a57 \
+  -m 512M \
+  -bios /opt/homebrew/share/qemu/edk2-aarch64-code.fd \
+  -device ramfb \
+  -device qemu-xhci \
+  -device usb-kbd \
+  -device usb-mouse \
+  -drive if=none,file=tess-os.img,format=raw,id=hd0 \
+  -device virtio-blk-device,drive=hd0</pre>
+          <div class="callout">
+            Wait ~5 seconds for the EDK2 boot countdown to finish, or press <code>Enter</code> at the
+            TianoCore prompt to boot directly into <strong>TESS-SCAD OS</strong>.
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="container">
+    <span>TESS-SCAD OS &middot; Bare-Metal aarch64 UEFI OpenSCAD &amp; BSP-CSG</span>
+    <span>Click the 4D viewport to lock pointer &middot; Hold LMB to orbit 4D</span>
+  </footer>
+
+  <script>
+    // Tabs for Keyboard & Mouse Controls
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = btn.dataset.tab;
+        document.querySelectorAll(".tab-btn").forEach((b) => {
+          b.classList.toggle("active", b === btn);
+          b.setAttribute("aria-selected", b === btn ? "true" : "false");
+        });
+        document.querySelectorAll(".tab-panel").forEach((panel) => {
+          panel.classList.toggle("active", panel.id === "tab-" + target);
+        });
+      });
+    });
+
+    // Interactive 4D Tesseract KernelState Demo
+    const VERTS = [
+      [-1, -1, -1, -1], [ 1, -1, -1, -1],
+      [-1,  1, -1, -1], [ 1,  1, -1, -1],
+      [-1, -1,  1, -1], [ 1, -1,  1, -1],
+      [-1,  1,  1, -1], [ 1,  1,  1, -1],
+      [-1, -1, -1,  1], [ 1, -1, -1,  1],
+      [-1,  1, -1,  1], [ 1,  1, -1,  1],
+      [-1, -1,  1,  1], [ 1, -1,  1,  1],
+      [-1,  1,  1,  1], [ 1,  1,  1,  1],
+    ];
+
+    const canvas = document.getElementById("fb");
+    const ctx = canvas.getContext("2d");
+    const hud = document.getElementById("hud");
+
+    let width = 0;
+    let height = 0;
+    function resize() {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      width = Math.max(1, Math.floor(rect.width));
+      height = Math.max(1, Math.floor(rect.height));
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    resize();
+    window.addEventListener("resize", resize);
+
+    const pages = new Uint8Array(16);
+    pages[0] = 1;
+    pages[15] = 3;
+
+    const initialState = Object.freeze({
+      generation: 0,
+      tick: 0,
+      angle: 0,
+      rotX: 0,
+      rotW: 0,
+      mouseX: 0,
+      mouseY: 0,
+      activeVertex: 0,
+      pages,
+    });
+
+    let pendingDx = 0;
+    let pendingDy = 0;
+    let leftButtonDown = false;
+    let lastClientX = null;
+    let lastClientY = null;
+    let spinning = true;
+    let resetRequested = false;
+
+    document.getElementById("btnReset4D").addEventListener("click", () => {
+      resetRequested = true;
+    });
+    document.getElementById("btnToggleSpin").addEventListener("click", () => {
+      spinning = !spinning;
+    });
+
+    canvas.addEventListener("click", () => {
+      if (document.pointerLockElement !== canvas && canvas.requestPointerLock) {
+        try { canvas.requestPointerLock(); } catch (_) {}
+      }
+    });
+
+    window.addEventListener("mousedown", (e) => {
+      if (e.button === 0 && e.target === canvas) leftButtonDown = true;
+    });
+    window.addEventListener("mouseup", (e) => {
+      if (e.button === 0) leftButtonDown = false;
+    });
+
+    window.addEventListener("mousemove", (e) => {
+      if (document.pointerLockElement === canvas) {
+        pendingDx += e.movementX;
+        pendingDy += e.movementY;
+      } else if (leftButtonDown) {
+        if (lastClientX !== null && lastClientY !== null) {
+          pendingDx += e.clientX - lastClientX;
+          pendingDy += e.clientY - lastClientY;
+        }
+        lastClientX = e.clientX;
+        lastClientY = e.clientY;
+      } else {
+        lastClientX = e.clientX;
+        lastClientY = e.clientY;
+      }
+    });
+
+    function popCount(n) {
+      let x = n >>> 0;
+      let c = 0;
+      while (x) {
+        c += x & 1;
+        x >>>= 1;
+      }
+      return c;
+    }
+
+    function fastSinCos(x) {
+      const tau = Math.PI * 2;
+      const pi = Math.PI;
+      let a = x % tau;
+      if (a > pi) a -= tau;
+      else if (a < -pi) a += tau;
+      const a2 = a * a;
+      const sin = a * (1 - a2 / 6 + (a2 * a2) / 120);
+      const cos = 1 - a2 / 2 + (a2 * a2) / 24;
+      return [sin, cos];
+    }
+
+    function rotateProject(v, s) {
+      const [s1, c1] = fastSinCos(s.angle + s.rotW);
+      const [s2, c2] = fastSinCos(s.angle * 0.65 + s.rotX);
+
+      const x = v[0] * c1 - v[3] * s1;
+      const w = v[0] * s1 + v[3] * c1;
+      const y = v[1] * c2 - v[2] * s2;
+      const z = v[1] * s2 + v[2] * c2;
+
+      const wScale = 1 / (2.5 - w);
+      const x3 = x * wScale;
+      const y3 = y * wScale;
+      const z3 = z * wScale;
+
+      const zScale = 1 / (2.8 - z3);
+      const scale = Math.min(width, height) * 0.36;
+      const cx = width * 0.5 + s.mouseX;
+      const cy = height * 0.5 + s.mouseY;
+      const px = Math.trunc(x3 * zScale * scale + cx);
+      const py = Math.trunc(y3 * zScale * scale + cy);
+      return [px, py, w];
+    }
+
+    function depthRgb(w, active) {
+      if (active) return "#fff05a";
+      const t = Math.min(1, Math.max(0, (w + 1.5) / 3));
+      const r = Math.trunc(40 + t * 210);
+      const g = Math.min(230, Math.max(50, Math.trunc(220 - Math.abs(t - 0.5) * 260)));
+      const b = Math.trunc(255 - t * 140);
+      return `rgb(${r}, ${g}, ${b})`;
+    }
+
+    function drawLine(x0, y0, x1, y1, color) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(x0 + 0.5, y0 + 0.5);
+      ctx.lineTo(x1 + 0.5, y1 + 0.5);
+      ctx.stroke();
+    }
+
+    function drawEdgesRec(s, i, j) {
+      if (i === 16) return;
+      if (j === 16) {
+        drawEdgesRec(s, i + 1, i + 2);
+        return;
+      }
+      if (popCount(i ^ j) === 1) {
+        const [x0, y0, w0] = rotateProject(VERTS[i], s);
+        const [x1, y1, w1] = rotateProject(VERTS[j], s);
+        drawLine(x0, y0, x1, y1, depthRgb((w0 + w1) * 0.5, false));
+      }
+      drawEdgesRec(s, i, j + 1);
+    }
+
+    function drawVertsRec(s, i) {
+      if (i === 16) return;
+      const [px, py, w] = rotateProject(VERTS[i], s);
+      ctx.fillStyle = depthRgb(w, i === s.activeVertex);
+      ctx.fillRect(px - 3, py - 3, 7, 7);
+      drawVertsRec(s, i + 1);
+    }
+
+    function drawGenBar(s) {
+      const r = 0x30 | (s.generation & 0xf);
+      ctx.fillStyle = `rgb(${r}, 0xd5, 0xff)`;
+      ctx.fillRect(14, 38, (s.activeVertex + 1) * 14, 8);
+    }
+
+    function step(current) {
+      if (resetRequested) {
+        resetRequested = false;
+        current = initialState;
+      }
+
+      const dx = pendingDx;
+      const dy = pendingDy;
+      pendingDx = 0;
+      pendingDy = 0;
+
+      let rotX = current.rotX;
+      let rotW = current.rotW;
+      let mouseX = current.mouseX;
+      let mouseY = current.mouseY;
+
+      if (leftButtonDown || document.pointerLockElement === canvas) {
+        rotX += dx * 0.004;
+        rotW += dy * 0.004;
+      } else {
+        const halfW = width * 0.25;
+        const halfH = height * 0.25;
+        mouseX = Math.min(halfW, Math.max(-halfW, mouseX + dx * 0.2));
+        mouseY = Math.min(halfH, Math.max(-halfH, mouseY + dy * 0.2));
+      }
+
+      ctx.fillStyle = "#070b14";
+      ctx.fillRect(0, 0, width, height);
+
+      drawEdgesRec(current, 0, 1);
+      drawVertsRec(current, 0);
+      drawGenBar(current);
+
+      const nextTick = spinning ? current.tick + 1 : current.tick;
+      const nextGen = nextTick % 120 === 0 && spinning ? current.generation + 1 : current.generation;
+      const wrappedTick = nextTick % 120 === 0 && spinning ? 0 : nextTick;
+      const nextActive = spinning ? (current.activeVertex ^ (1 << (nextTick & 3))) & 0xf : current.activeVertex;
+
+      const lockStatus = document.pointerLockElement === canvas ? "locked" : "drag/click for 4D orbit";
+      hud.textContent =
+        `gen=${current.generation} tick=${current.tick} vertex=${current.activeVertex} | ${lockStatus}`;
+
+      return Object.freeze({
+        generation: nextGen,
+        tick: wrappedTick,
+        angle: spinning ? current.angle + 0.05 : current.angle,
+        rotX,
+        rotW,
+        mouseX,
+        mouseY,
+        activeVertex: nextActive,
+        pages: current.pages,
+      });
+    }
+
+    const frameIntervalMs = 20;
+    function loop(state, lastTime) {
+      requestAnimationFrame(function self(now) {
+        if (now - lastTime >= frameIntervalMs) {
+          const nextState = step(state);
+          loop(nextState, now);
+        } else {
+          loop(state, lastTime);
+        }
+      });
+    }
+
+    loop(initialState, 0);
+  </script>
+</body>
+</html>
