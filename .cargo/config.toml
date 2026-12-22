@@ -6,3 +6,6 @@ linker = "rust-lld"
 
 [target.aarch64-unknown-uefi]
 linker = "rust-lld"
+
+[target.x86_64-unknown-none]
+linker = "rust-lld"
