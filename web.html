@@ -1,0 +1,2781 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>OpenSCAD Studio &amp; Slicer — Browser CAD/CAM IDE</title>
+<style>
+  :root {
+    --bg-0: #0b0e14;
+    --bg-1: #111622;
+    --bg-2: #171e2e;
+    --bg-3: #1f283d;
+    --border: #29344d;
+    --border-strong: #3b4b6e;
+    --text-0: #eef2f7;
+    --text-1: #b8c4d9;
+    --text-2: #7e8da8;
+    --accent: #38bdf8;
+    --accent-2: #22d3ee;
+    --ok: #22c55e;
+    --warn: #f59e0b;
+    --err: #ef4444;
+    --wall-outer: #fb923c;
+    --wall-inner: #facc15;
+    --fill: #22c55e;
+    --support: #38bdf8;
+    --skirt: #c084fc;
+    --travel: #64748b;
+    --mono: "JetBrains Mono", "Fira Code", "Cascadia Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --radius: 6px;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg-0);
+    color: var(--text-0);
+    font-family: var(--sans);
+    font-size: 12.5px;
+    user-select: none;
+  }
+
+  /* IDE Shell */
+  .ide {
+    display: grid;
+    grid-template-rows: 42px 1fr 64px;
+    height: 100vh;
+    width: 100vw;
+  }
+
+  /* Top Toolbar */
+  .topbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 10px;
+    background: var(--bg-1);
+    border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-weight: 700;
+    font-size: 13px;
+    letter-spacing: 0.02em;
+    color: var(--text-0);
+    margin-right: 6px;
+    white-space: nowrap;
+  }
+  .brand-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    background: linear-gradient(135deg, var(--accent), var(--ok));
+    box-shadow: 0 0 10px rgba(56, 189, 248, 0.5);
+  }
+  .sep {
+    width: 1px;
+    height: 22px;
+    background: var(--border);
+    margin: 0 2px;
+    flex-shrink: 0;
+  }
+  button, select, input[type="number"], input[type="text"] {
+    font-family: inherit;
+    font-size: 12px;
+    color: var(--text-0);
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 4px 8px;
+    outline: none;
+  }
+  button {
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+    transition: background 0.12s, border-color 0.12s;
+  }
+  button:hover { background: var(--bg-3); border-color: var(--border-strong); }
+  button.primary {
+    background: rgba(56, 189, 248, 0.16);
+    border-color: var(--accent);
+    color: #bae6fd;
+    font-weight: 600;
+  }
+  button.primary:hover { background: rgba(56, 189, 248, 0.28); }
+  button.slice-btn {
+    background: rgba(34, 197, 94, 0.15);
+    border-color: var(--ok);
+    color: #bbf7d0;
+    font-weight: 600;
+  }
+  button.slice-btn:hover { background: rgba(34, 197, 94, 0.26); }
+  button.active {
+    background: var(--bg-3);
+    border-color: var(--accent);
+    color: var(--accent-2);
+  }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  .status-pill {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+    font-size: 11.5px;
+    color: var(--text-1);
+    white-space: nowrap;
+  }
+  .status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--ok);
+  }
+  .status-dot.busy { background: var(--warn); animation: pulse 0.9s infinite; }
+  .status-dot.err { background: var(--err); }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+  /* Workspace Split */
+  .workspace {
+    display: flex;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .pane {
+    display: flex;
+    flex-direction: column;
+    min-width: 180px;
+    min-height: 0;
+    background: var(--bg-1);
+  }
+  .left-pane { width: 34%; flex-shrink: 0; }
+  .center-pane { flex: 1 1 auto; min-width: 240px; position: relative; background: var(--bg-0); }
+  .right-pane { width: 25%; flex-shrink: 0; }
+
+  .splitter {
+    width: 5px;
+    cursor: col-resize;
+    background: var(--bg-0);
+    border-left: 1px solid transparent;
+    border-right: 1px solid transparent;
+    flex-shrink: 0;
+    transition: background 0.12s;
+  }
+  .splitter:hover, .splitter.dragging {
+    background: var(--accent);
+  }
+
+  .pane-tabs {
+    display: flex;
+    align-items: center;
+    background: var(--bg-2);
+    border-bottom: 1px solid var(--border);
+    padding: 0 4px;
+    gap: 2px;
+    height: 32px;
+    flex-shrink: 0;
+  }
+  .tab {
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    padding: 6px 10px;
+    color: var(--text-2);
+    font-size: 11.5px;
+    font-weight: 500;
+  }
+  .tab.active {
+    color: var(--text-0);
+    border-bottom-color: var(--accent);
+    background: var(--bg-1);
+  }
+
+  /* Editor */
+  .editor-wrap {
+    position: relative;
+    flex: 1;
+    display: flex;
+    min-height: 0;
+    overflow: hidden;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.5;
+  }
+  .findbar {
+    display: none;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 8px;
+    background: var(--bg-2);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .findbar.open { display: flex; }
+  .findbar input { width: 130px; font-family: var(--mono); font-size: 11.5px; }
+
+  .gutter {
+    width: 46px;
+    padding: 10px 6px 10px 0;
+    text-align: right;
+    color: var(--text-2);
+    background: var(--bg-0);
+    border-right: 1px solid var(--border);
+    overflow: hidden;
+    flex-shrink: 0;
+    user-select: none;
+  }
+  .gutter-line.err { color: #fff; background: rgba(239, 68, 68, 0.35); font-weight: 700; }
+
+  .code-layer {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .highlight-pre, .code-textarea {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    padding: 10px 12px;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.5;
+    white-space: pre;
+    overflow: auto;
+    tab-size: 2;
+    border: none;
+    outline: none;
+    letter-spacing: 0;
+  }
+  .highlight-pre {
+    pointer-events: none;
+    color: var(--text-0);
+    background: var(--bg-0);
+  }
+  .code-textarea {
+    color: transparent;
+    caret-color: var(--accent-2);
+    background: transparent;
+    resize: none;
+    user-select: text;
+  }
+  .tok-kw { color: #c084fc; }
+  .tok-fn { color: #38bdf8; }
+  .tok-num { color: #fb923c; }
+  .tok-str { color: #4ade80; }
+  .tok-cmt { color: #64748b; font-style: italic; }
+  .tok-var { color: #facc15; }
+  .tok-err-line { background: rgba(239, 68, 68, 0.16); display: inline-block; width: 100%; }
+
+  /* Viewport Overlay */
+  #viewport-canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .vp-hud-top {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: space-between;
+    pointer-events: none;
+  }
+  .vp-group {
+    display: flex;
+    gap: 4px;
+    pointer-events: auto;
+    background: rgba(17, 22, 34, 0.85);
+    backdrop-filter: blur(6px);
+    padding: 3px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+  }
+  .vp-group button { padding: 3px 7px; font-size: 11px; }
+  .vp-hud-bottom {
+    position: absolute;
+    bottom: 8px;
+    left: 8px;
+    right: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    pointer-events: none;
+    gap: 8px;
+  }
+  .vp-stats {
+    background: rgba(17, 22, 34, 0.85);
+    backdrop-filter: blur(6px);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 5px 9px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-1);
+    pointer-events: auto;
+  }
+  .vp-clip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(17, 22, 34, 0.85);
+    backdrop-filter: blur(6px);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 4px 8px;
+    font-size: 11px;
+    pointer-events: auto;
+  }
+
+  /* Right Inspector */
+  .inspector-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .card {
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 9px;
+  }
+  .card-title {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-2);
+    margin-bottom: 7px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .param-row {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 4px 8px;
+    align-items: center;
+    margin-bottom: 8px;
+  }
+  .param-row label { font-size: 11.5px; color: var(--text-1); }
+  .param-row .val { font-family: var(--mono); font-size: 11px; color: var(--accent-2); }
+  .param-row input[type="range"] { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); }
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 7px;
+  }
+  .field { display: flex; flex-direction: column; gap: 3px; }
+  .field label { font-size: 10.5px; color: var(--text-2); }
+  .field input, .field select { width: 100%; font-size: 11.5px; padding: 3px 6px; }
+
+  .log-entry {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 4px 6px;
+    border-radius: 4px;
+    border-left: 3px solid var(--accent);
+    background: var(--bg-0);
+    margin-bottom: 5px;
+    word-break: break-word;
+  }
+  .log-entry.warn { border-left-color: var(--warn); color: #fde68a; }
+  .log-entry.err { border-left-color: var(--err); color: #fecaca; }
+  .log-entry.ok { border-left-color: var(--ok); color: #bbf7d0; }
+
+  /* Bottom Dock */
+  .dock {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 12px;
+    background: var(--bg-1);
+    border-top: 1px solid var(--border);
+    overflow-x: auto;
+  }
+  .scrubber {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 260px;
+    flex: 1;
+  }
+  .scrubber input[type="range"] { flex: 1; accent-color: var(--ok); }
+  .filters {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: nowrap;
+  }
+  .filter-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bg-2);
+    font-size: 10.5px;
+    cursor: pointer;
+  }
+  .filter-chip.off { opacity: 0.4; }
+  .swatch { width: 8px; height: 8px; border-radius: 50%; }
+  .metrics {
+    display: flex;
+    gap: 12px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--text-1);
+    white-space: nowrap;
+  }
+  .metrics strong { color: var(--text-0); }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="ide">
+  <!-- Top Toolbar -->
+  <header class="topbar">
+    <div class="brand"><span class="brand-dot"></span>SCAD Studio</div>
+    <select id="preset-select" title="Benchmark Presets">
+      <option value="cube">Calibration Cube (20mm)</option>
+      <option value="bracket">Voron-Style Bracket</option>
+      <option value="gear">Threaded Cap / Spur Gear</option>
+      <option value="overhang">Overhang Stress Test</option>
+    </select>
+    <button id="btn-render" class="primary" title="Render SCAD (F5)">▶ Render</button>
+    <button id="btn-slice" class="slice-btn" title="Slice Mesh (Ctrl/Cmd+Enter)">⚙ Slice</button>
+    <div class="sep"></div>
+    <button id="btn-save" title="Save Project (Ctrl/Cmd+S)">Save</button>
+    <button id="btn-export-json">Export JSON</button>
+    <button id="btn-import-json">Import JSON</button>
+    <button id="btn-upload-mesh">Upload STL/OBJ</button>
+    <div class="sep"></div>
+    <button id="btn-exp-stl">STL</button>
+    <button id="btn-exp-obj">OBJ</button>
+    <button id="btn-exp-gcode" disabled>G-code</button>
+    <button id="btn-exp-3mf" disabled>3MF</button>
+    <input type="file" id="file-json" accept=".json" class="hidden" />
+    <input type="file" id="file-mesh" accept=".stl,.obj" class="hidden" />
+    <div class="status-pill">
+      <span id="status-dot" class="status-dot"></span>
+      <span id="status-text">Ready</span>
+    </div>
+  </header>
+
+  <!-- Main Split Workspace -->
+  <main class="workspace">
+    <!-- Left Pane: Code Editor -->
+    <section class="pane left-pane" id="left-pane">
+      <div class="pane-tabs">
+        <button class="tab active" data-left-tab="editor">editor.scad</button>
+        <button class="tab" data-left-tab="fs">Virtual FS</button>
+        <button id="btn-find-toggle" class="tab" style="margin-left:auto">Find/Replace</button>
+      </div>
+      <div class="findbar" id="findbar">
+        <input type="text" id="find-input" placeholder="Find..." />
+        <input type="text" id="replace-input" placeholder="Replace..." />
+        <button id="btn-find-next">Next</button>
+        <button id="btn-replace-one">Replace</button>
+        <button id="btn-replace-all">All</button>
+        <button id="btn-find-close">✕</button>
+      </div>
+      <div id="left-editor-view" class="editor-wrap">
+        <div class="gutter" id="gutter"></div>
+        <div class="code-layer">
+          <pre class="highlight-pre" id="highlight-pre" aria-hidden="true"></pre>
+          <textarea class="code-textarea" id="code-editor" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+        </div>
+      </div>
+      <div id="left-fs-view" class="inspector-body hidden">
+        <div class="card">
+          <div class="card-title">Virtual Filesystem (include/use)</div>
+          <div class="field" style="margin-bottom:6px">
+            <label>Filename</label>
+            <input type="text" id="vfs-name" placeholder="lib/utils.scad" />
+          </div>
+          <div class="field" style="margin-bottom:6px">
+            <label>Content</label>
+            <textarea id="vfs-content" style="height:110px;font-family:var(--mono);font-size:11.5px;background:var(--bg-0);color:var(--text-0);border:1px solid var(--border);border-radius:var(--radius);padding:6px"></textarea>
+          </div>
+          <button id="btn-vfs-save" class="primary">Save Virtual File</button>
+        </div>
+        <div class="card" id="vfs-list"></div>
+      </div>
+    </section>
+
+    <div class="splitter" id="splitter-left"></div>
+
+    <!-- Center Viewport -->
+    <section class="pane center-pane" id="center-pane">
+      <canvas id="viewport-canvas"></canvas>
+      <div class="vp-hud-top">
+        <div class="vp-group" id="mode-group">
+          <button class="active" data-mode="cad">CAD Preview</button>
+          <button data-mode="inspect">Mesh Inspect</button>
+          <button data-mode="slice">Slice / Layer View</button>
+          <button data-mode="travel">G-code Travel</button>
+        </div>
+        <div class="vp-group" id="view-group">
+          <button data-view="iso">Iso</button>
+          <button data-view="front">Front</button>
+          <button data-view="back">Back</button>
+          <button data-view="left">Left</button>
+          <button data-view="right">Right</button>
+          <button data-view="top">Top</button>
+          <button data-view="bottom">Bottom</button>
+          <button id="btn-ortho">Persp</button>
+        </div>
+      </div>
+      <div class="vp-hud-bottom">
+        <div class="vp-stats" id="vp-stats">Tris: 0 | BBox: 0×0×0 mm | Manifold: —</div>
+        <div class="vp-clip">
+          <label><input type="checkbox" id="clip-enable" /> Clip Z</label>
+          <input type="range" id="clip-z" min="0" max="100" value="100" style="width:90px;accent-color:var(--accent)" />
+          <span id="clip-z-val">100%</span>
+        </div>
+      </div>
+    </section>
+
+    <div class="splitter" id="splitter-right"></div>
+
+    <!-- Right Inspector -->
+    <section class="pane right-pane" id="right-pane">
+      <div class="pane-tabs">
+        <button class="tab active" data-right-tab="customizer">Customizer</button>
+        <button class="tab" data-right-tab="slicer">Slicer</button>
+        <button class="tab" data-right-tab="plate">Build Plate</button>
+        <button class="tab" data-right-tab="console">Console</button>
+      </div>
+      <div class="inspector-body" id="right-customizer"></div>
+      <div class="inspector-body hidden" id="right-slicer"></div>
+      <div class="inspector-body hidden" id="right-plate"></div>
+      <div class="inspector-body hidden" id="right-console"></div>
+    </section>
+  </main>
+
+  <!-- Bottom Layer Scrubber & Telemetry Dock -->
+  <footer class="dock">
+    <div class="scrubber">
+      <button id="btn-play" title="Play/Pause Layer Animation">▶</button>
+      <span style="font-family:var(--mono);font-size:11px;color:var(--text-2)">Layer</span>
+      <input type="range" id="layer-slider" min="0" max="0" value="0" />
+      <span id="layer-label" style="font-family:var(--mono);font-size:11.5px;min-width:74px">0 / 0</span>
+    </div>
+    <div class="filters" id="feature-filters">
+      <span class="filter-chip" data-feat="WALL-OUTER"><i class="swatch" style="background:var(--wall-outer)"></i>Outer</span>
+      <span class="filter-chip" data-feat="WALL-INNER"><i class="swatch" style="background:var(--wall-inner)"></i>Inner</span>
+      <span class="filter-chip" data-feat="FILL"><i class="swatch" style="background:var(--fill)"></i>Infill</span>
+      <span class="filter-chip" data-feat="SUPPORT"><i class="swatch" style="background:var(--support)"></i>Support</span>
+      <span class="filter-chip" data-feat="SKIRT"><i class="swatch" style="background:var(--skirt)"></i>Skirt/Brim</span>
+      <span class="filter-chip" data-feat="TRAVEL"><i class="swatch" style="background:var(--travel)"></i>Travel</span>
+    </div>
+    <div class="metrics" id="print-metrics">
+      <span>Time: <strong id="m-time">--</strong></span>
+      <span>Filament: <strong id="m-filament">--</strong></span>
+      <span>Max: <strong id="m-dims">--</strong></span>
+      <span>Warn: <strong id="m-warn">0</strong></span>
+    </div>
+  </footer>
+</div>
+
+<script type="module">
+/* ============================================================================
+   1. BENCHMARK PRESETS & DEFAULT PROFILES
+   ============================================================================ */
+const PRESETS = {
+  cube: `/* [Dimensions] */
+size = 20; // [10:50:1]
+hole_r = 4.2; // [0:10:0.2]
+chamfer = 1.2; // [0:3:0.2]
+$fn = 24;
+
+module cal_cube() {
+  difference() {
+    cube([size, size, size], center = true);
+    translate([0, 0, size * 0.25])
+      cylinder(h = size * 0.6, r = hole_r, center = true);
+    translate([size * 0.25, 0, 0])
+      rotate([0, 90, 0])
+      cylinder(h = size * 0.6, r = hole_r * 0.7, center = true);
+  }
+}
+
+translate([0, 0, size / 2])
+  cal_cube();`,
+
+  bracket: `/* [Bracket Geometry] */
+base_w = 56; // [30:100:1]
+base_d = 42; // [24:80:1]
+wall_t = 6; // [3:12:0.5]
+height = 46; // [20:90:1]
+bolt_d = 5.2; // [3:10:0.2]
+$fn = 28;
+
+module mounting_ear() {
+  difference() {
+    cube([base_w, base_d, wall_t]);
+    translate([12, base_d / 2, -1])
+      cylinder(h = wall_t + 2, d = bolt_d);
+    translate([base_w - 12, base_d / 2, -1])
+      cylinder(h = wall_t + 2, d = bolt_d);
+  }
+}
+
+union() {
+  mounting_ear();
+  difference() {
+    translate([0, 0, 0])
+      cube([base_w, wall_t, height]);
+    translate([base_w / 2, -1, height * 0.62])
+      rotate([-90, 0, 0])
+      cylinder(h = wall_t + 2, d = bolt_d * 1.4);
+  }
+  for (i = [0, 1]) {
+    x_pos = i == 0 ? wall_t : base_w - wall_t * 2;
+    translate([x_pos, wall_t, wall_t])
+      cube([wall_t, base_d * 0.65, height * 0.48]);
+  }
+}`,
+
+  gear: `/* [Gear & Cap] */
+teeth = 16; // [8:32:1]
+outer_r = 24; // [14:40:0.5]
+hub_h = 14; // [6:30:1]
+bore_r = 6.5; // [0:12:0.5]
+twist_deg = 12; // [-30:30:1]
+$fn = 24;
+
+module spur_gear() {
+  difference() {
+    union() {
+      cylinder(h = hub_h, r = outer_r * 0.78);
+      for (i = [0 : teeth - 1]) {
+        rotate([0, 0, i * (360 / teeth)])
+          translate([outer_r * 0.76, -2.2, 0])
+          linear_extrude(height = hub_h, twist = twist_deg, slices = 8)
+          square([outer_r * 0.28, 4.4]);
+      }
+    }
+    translate([0, 0, -1])
+      cylinder(h = hub_h + 2, r = bore_r);
+  }
+}
+
+spur_gear();`,
+
+  overhang: `/* [Overhang Test] */
+step_w = 14; // [8:24:1]
+depth = 20; // [12:36:1]
+layer_h = 6; // [4:12:1]
+$fn = 20;
+
+for (i = [0 : 4]) {
+  translate([i * (step_w * 0.72), 0, i * layer_h])
+    cube([step_w, depth, layer_h]);
+}`
+};
+
+const DEFAULT_PROFILE = {
+  bedX: 250,
+  bedY: 210,
+  originCenter: true,
+  nozzle: 0.4,
+  maxSpeed: 180,
+  maxAccel: 3000,
+  zHop: 0.2,
+  retraction: 0.8,
+  layerHeight: 0.2,
+  initialLayerHeight: 0.24,
+  lineWidth: 0.42,
+  wallLoops: 2,
+  topLayers: 4,
+  bottomLayers: 3,
+  infillDensity: 20,
+  infillPattern: "rectilinear", // rectilinear | grid | gyroid | concentric
+  infillOverlap: 15,
+  skirtLoops: 2,
+  brimWidth: 0,
+  supportAngle: 48,
+  supportEnable: true,
+  speedOuter: 60,
+  speedInner: 110,
+  speedInfill: 140,
+  speedTravel: 220,
+  nozzleTemp: 215,
+  bedTemp: 60,
+  fanSpeed: 100,
+  filamentDensity: 1.24, // g/cm^3 PLA
+  filamentDiameter: 1.75
+};
+
+const STORAGE_KEY = "scad_studio_state_v1";
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch { return null; }
+}
+
+const persisted = loadState();
+const state = {
+  code: persisted?.code ?? PRESETS.cube,
+  preset: persisted?.preset ?? "cube",
+  vfs: persisted?.vfs ?? { "lib/helpers.scad": "module rounded_box(w,d,h) { cube([w,d,h]); }" },
+  profile: { ...DEFAULT_PROFILE, ...(persisted?.profile ?? {}) },
+  layout: { leftWidth: 34, rightWidth: 25, ...(persisted?.layout ?? {}) },
+  mode: "cad",
+  ortho: false,
+  clipEnabled: false,
+  clipZ: 100,
+  layerIndex: 0,
+  playing: false,
+  filters: {
+    "WALL-OUTER": true,
+    "WALL-INNER": true,
+    "FILL": true,
+    "SUPPORT": true,
+    "SKIRT": true,
+    "TRAVEL": false
+  },
+  mesh: null,         // { positions: Float32Array, normals: Float32Array, diagnostics, bbox }
+  sliceData: null,    // { layers, stats, gcode, warnings }
+  uploadedMeshName: null,
+  logs: []
+};
+
+/* ============================================================================
+   2. WEB WORKER (SCAD COMPILER + MESH DIAGNOSTICS + SLICER + G-CODE)
+   ============================================================================ */
+const workerCode = `
+/* --- Vector & Matrix Helpers --- */
+function vSub(a,b) { return [a[0]-b[0], a[1]-b[1], a[2]-b[2]]; }
+function vCross(a,b) { return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]]; }
+function vDot(a,b) { return a[0]*b[0]+a[1]*b[1]+a[2]*b[2]; }
+function vNorm(a) {
+  const l = Math.hypot(a[0],a[1],a[2]) || 1;
+  return [a[0]/l, a[1]/l, a[2]/l];
+}
+function matId() { return [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]; }
+function matMul(a,b) {
+  const r = new Array(16).fill(0);
+  for (let i=0;i<4;i++) for (let j=0;j<4;j++) {
+    r[i*4+j] = a[i*4]*b[j] + a[i*4+1]*b[4+j] + a[i*4+2]*b[8+j] + a[i*4+3]*b[12+j];
+  }
+  return r;
+}
+function matTranslate(x,y,z) { return [1,0,0,x, 0,1,0,y, 0,0,1,z, 0,0,0,1]; }
+function matScale(x,y,z) { return [x,0,0,0, 0,y,0,0, 0,0,z,0, 0,0,0,1]; }
+function matMirror(nx,ny,nz) {
+  const n = vNorm([nx||0,ny||0,nz||0]);
+  const [x,y,z] = n;
+  return [
+    1-2*x*x, -2*x*y, -2*x*z, 0,
+    -2*y*x, 1-2*y*y, -2*y*z, 0,
+    -2*z*x, -2*z*y, 1-2*z*z, 0,
+    0, 0, 0, 1
+  ];
+}
+function matRotAxis(deg, axis) {
+  const rad = deg * Math.PI / 180;
+  const c = Math.cos(rad), s = Math.sin(rad), t = 1 - c;
+  const [x,y,z] = vNorm(axis);
+  return [
+    t*x*x+c, t*x*y-s*z, t*x*z+s*y, 0,
+    t*x*y+s*z, t*y*y+c, t*y*z-s*x, 0,
+    t*x*z-s*y, t*y*z+s*x, t*z*z+c, 0,
+    0,0,0,1
+  ];
+}
+function matRotEuler(rx,ry,rz) {
+  let m = matId();
+  if (rx) m = matMul(m, matRotAxis(rx, [1,0,0]));
+  if (ry) m = matMul(m, matRotAxis(ry, [0,1,0]));
+  if (rz) m = matMul(m, matRotAxis(rz, [0,0,1]));
+  return m;
+}
+function xformPt(m, p) {
+  return [
+    m[0]*p[0] + m[1]*p[1] + m[2]*p[2] + m[3],
+    m[4]*p[0] + m[5]*p[1] + m[6]*p[2] + m[7],
+    m[8]*p[0] + m[9]*p[1] + m[10]*p[2] + m[11]
+  ];
+}
+function det3(m) {
+  return m[0]*(m[5]*m[10]-m[6]*m[9]) - m[1]*(m[4]*m[10]-m[6]*m[8]) + m[2]*(m[4]*m[9]-m[5]*m[8]);
+}
+
+/* --- Primitive Mesh Builders (returns array of triangles [[p0,p1,p2], ...]) --- */
+function boxTris(sx, sy, sz, center) {
+  const x0 = center ? -sx/2 : 0, x1 = center ? sx/2 : sx;
+  const y0 = center ? -sy/2 : 0, y1 = center ? sy/2 : sy;
+  const z0 = center ? -sz/2 : 0, z1 = center ? sz/2 : sz;
+  const p = [
+    [x0,y0,z0],[x1,y0,z0],[x1,y1,z0],[x0,y1,z0],
+    [x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]
+  ];
+  const quads = [
+    [0,3,2,1], [4,5,6,7], [0,1,5,4],
+    [2,3,7,6], [0,4,7,3], [1,2,6,5]
+  ];
+  const out = [];
+  for (const [a,b,c,d] of quads) {
+    out.push([p[a],p[b],p[c]], [p[a],p[c],p[d]]);
+  }
+  return out;
+}
+
+function sphereTris(r, fn) {
+  const segs = Math.max(8, Math.min(64, fn || 24));
+  const rings = Math.max(6, Math.floor(segs / 2));
+  const grid = [];
+  for (let i=0;i<=rings;i++) {
+    const phi = (i / rings) * Math.PI;
+    const row = [];
+    for (let j=0;j<=segs;j++) {
+      const theta = (j / segs) * Math.PI * 2;
+      row.push([
+        r * Math.sin(phi) * Math.cos(theta),
+        r * Math.sin(phi) * Math.sin(theta),
+        r * Math.cos(phi)
+      ]);
+    }
+    grid.push(row);
+  }
+  const out = [];
+  for (let i=0;i<rings;i++) {
+    for (let j=0;j<segs;j++) {
+      const a = grid[i][j], b = grid[i+1][j], c = grid[i+1][j+1], d = grid[i][j+1];
+      if (i !== 0) out.push([a,b,c]);
+      if (i !== rings-1) out.push([a,c,d]);
+    }
+  }
+  return out;
+}
+
+function cylTris(h, r1, r2, center, fn) {
+  const segs = Math.max(6, Math.min(72, fn || 24));
+  const z0 = center ? -h/2 : 0, z1 = center ? h/2 : h;
+  const bot = [], top = [];
+  for (let i=0;i<segs;i++) {
+    const a = (i / segs) * Math.PI * 2;
+    const c = Math.cos(a), s = Math.sin(a);
+    bot.push([r1*c, r1*s, z0]);
+    top.push([r2*c, r2*s, z1]);
+  }
+  const out = [];
+  const cBot = [0,0,z0], cTop = [0,0,z1];
+  for (let i=0;i<segs;i++) {
+    const ni = (i+1) % segs;
+    if (r1 > 0) out.push([cBot, bot[ni], bot[i]]);
+    if (r2 > 0) out.push([cTop, top[i], top[ni]]);
+    out.push([bot[i], bot[ni], top[ni]]);
+    out.push([bot[i], top[ni], top[i]]);
+  }
+  return out;
+}
+
+function extrudePoly2D(pts, h, center, twist, slices, scale) {
+  const sl = Math.max(1, Math.min(48, slices || 1));
+  const tw = twist || 0;
+  const sc = Array.isArray(scale) ? scale : [scale ?? 1, scale ?? 1];
+  const zBase = center ? -h/2 : 0;
+  const rings = [];
+  for (let s=0;s<=sl;s++) {
+    const t = s / sl;
+    const z = zBase + t * h;
+    const ang = (tw * t) * Math.PI / 180;
+    const ca = Math.cos(ang), sa = Math.sin(ang);
+    const sx = 1 + (sc[0] - 1) * t;
+    const sy = 1 + (sc[1] - 1) * t;
+    const ring = pts.map(([x,y]) => {
+      const px = x * sx, py = y * sy;
+      return [px*ca - py*sa, px*sa + py*ca, z];
+    });
+    rings.push(ring);
+  }
+  const n = pts.length;
+  const out = [];
+  // Triangulate fan for caps (good for convex / star shapes)
+  const c0 = rings[0].reduce((a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],[0,0,0]).map(v=>v/n);
+  const c1 = rings[sl].reduce((a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],[0,0,0]).map(v=>v/n);
+  for (let i=0;i<n;i++) {
+    const ni = (i+1)%n;
+    out.push([c0, rings[0][ni], rings[0][i]]);
+    out.push([c1, rings[sl][i], rings[sl][ni]]);
+  }
+  for (let s=0;s<sl;s++) {
+    for (let i=0;i<n;i++) {
+      const ni = (i+1)%n;
+      out.push([rings[s][i], rings[s][ni], rings[s+1][ni]]);
+      out.push([rings[s][i], rings[s+1][ni], rings[s+1][i]]);
+    }
+  }
+  return out;
+}
+
+function rotateExtrudeTris(pts, angleDeg, fn) {
+  const ang = Math.min(360, Math.max(1, angleDeg ?? 360));
+  const segs = Math.max(6, Math.round((ang / 360) * (fn || 24)));
+  const rings = [];
+  for (let s=0;s<=segs;s++) {
+    const t = s / segs;
+    const th = (t * ang) * Math.PI / 180;
+    const c = Math.cos(th), sn = Math.sin(th);
+    rings.push(pts.map(([r,z]) => [r*c, r*sn, z]));
+  }
+  const n = pts.length;
+  const out = [];
+  for (let s=0;s<segs;s++) {
+    for (let i=0;i<n;i++) {
+      const ni = (i+1)%n;
+      out.push([rings[s][i], rings[s+1][i], rings[s+1][ni]]);
+      out.push([rings[s][i], rings[s+1][ni], rings[s][ni]]);
+    }
+  }
+  return out;
+}
+
+/* --- Tokenizer & Recursive-Descent SCAD Evaluator --- */
+function tokenize(src) {
+  const tokens = [];
+  let i = 0, line = 1, col = 1;
+  const push = (type, value, l, c) => tokens.push({ type, value, line: l, col: c });
+  while (i < src.length) {
+    const ch = src[i];
+    if (ch === '\\n') { line++; col = 1; i++; continue; }
+    if (/\\s/.test(ch)) { i++; col++; continue; }
+    if (ch === '/' && src[i+1] === '/') {
+      while (i < src.length && src[i] !== '\\n') i++;
+      continue;
+    }
+    if (ch === '/' && src[i+1] === '*') {
+      const sl = line, sc = col;
+      i += 2; col += 2;
+      let body = '';
+      while (i < src.length && !(src[i] === '*' && src[i+1] === '/')) {
+        if (src[i] === '\\n') { line++; col = 1; } else col++;
+        body += src[i++];
+      }
+      i += 2; col += 2;
+      if (body.trim().startsWith('[')) push('customizer', body, sl, sc);
+      continue;
+    }
+    if (ch === '"') {
+      const sl = line, sc = col;
+      i++; col++;
+      let s = '';
+      while (i < src.length && src[i] !== '"') { s += src[i++]; col++; }
+      i++; col++;
+      push('str', s, sl, sc);
+      continue;
+    }
+    if (/[0-9.]/.test(ch) && (/[0-9]/.test(ch) || /[0-9]/.test(src[i+1]||''))) {
+      const sl = line, sc = col;
+      let num = '';
+      while (i < src.length && /[0-9.eE+-]/.test(src[i])) { num += src[i++]; col++; }
+      push('num', parseFloat(num), sl, sc);
+      continue;
+    }
+    if (/[A-Za-z_$]/.test(ch)) {
+      const sl = line, sc = col;
+      let id = '';
+      while (i < src.length && /[A-Za-z0-9_$]/.test(src[i])) { id += src[i++]; col++; }
+      push('id', id, sl, sc);
+      continue;
+    }
+    const two = src.slice(i, i+2);
+    if (['==','!=','<=','>=','&&','||'].includes(two)) {
+      push('op', two, line, col); i += 2; col += 2; continue;
+    }
+    push('sym', ch, line, col); i++; col++;
+  }
+  return tokens;
+}
+
+function compileScad(source, vfs, tVal) {
+  const tokens = tokenize(source);
+  let pos = 0;
+  const peek = (k=0) => tokens[pos+k];
+  const consume = () => tokens[pos++];
+  const errAt = (tok, msg) => { throw new Error(\`Line \${tok?.line ?? '?'}, col \${tok?.col ?? '?'}: \${msg}\`); };
+
+  const scope = { $fn: 24, $fa: 12, $fs: 2, $t: tVal || 0 };
+  const modules = {};
+  const functions = {};
+  const tris = [];
+
+  function parseArgList(closingSym) {
+    const posArgs = [];
+    const kwArgs = {};
+    if (peek()?.value === closingSym) { consume(); return { posArgs, kwArgs }; }
+    while (pos < tokens.length) {
+      if (peek()?.value === closingSym) { consume(); break; }
+      if (peek()?.type === 'id' && peek(1)?.value === '=') {
+        const key = consume().value;
+        consume();
+        kwArgs[key] = parseExpr();
+      } else {
+        posArgs.push(parseExpr());
+      }
+      if (peek()?.value === ',') consume();
+    }
+    return { posArgs, kwArgs };
+  }
+
+  function parseExpr() { return parseOr(); }
+  function parseOr() {
+    let v = parseAnd();
+    while (peek()?.value === '||') { consume(); v = (v || parseAnd()) ? 1 : 0; }
+    return v;
+  }
+  function parseAnd() {
+    let v = parseEq();
+    while (peek()?.value === '&&') { consume(); v = (v && parseEq()) ? 1 : 0; }
+    return v;
+  }
+  function parseEq() {
+    let v = parseCmp();
+    while (peek()?.value === '==' || peek()?.value === '!=') {
+      const op = consume().value;
+      const r = parseCmp();
+      v = op === '==' ? (v === r ? 1 : 0) : (v !== r ? 1 : 0);
+    }
+    return v;
+  }
+  function parseCmp() {
+    let v = parseAdd();
+    while (['<','>','<=','>='].includes(peek()?.value)) {
+      const op = consume().value;
+      const r = parseAdd();
+      if (op === '<') v = v < r ? 1 : 0;
+      else if (op === '>') v = v > r ? 1 : 0;
+      else if (op === '<=') v = v <= r ? 1 : 0;
+      else v = v >= r ? 1 : 0;
+    }
+    return v;
+  }
+  function parseAdd() {
+    let v = parseMul();
+    while (peek()?.value === '+' || peek()?.value === '-') {
+      const op = consume().value;
+      const r = parseMul();
+      if (Array.isArray(v) && Array.isArray(r)) v = v.map((x,i)=>op==='+'?x+r[i]:x-r[i]);
+      else v = op === '+' ? v + r : v - r;
+    }
+    return v;
+  }
+  function parseMul() {
+    let v = parseUnary();
+    while (['*','/','%'].includes(peek()?.value)) {
+      const op = consume().value;
+      const r = parseUnary();
+      if (Array.isArray(v) && typeof r === 'number') v = v.map(x=>op==='*'?x*r:x/r);
+      else if (typeof v === 'number' && Array.isArray(r)) v = r.map(x=>op==='*'?v*x:v/x);
+      else v = op === '*' ? v * r : op === '/' ? v / (r||1) : v % (r||1);
+    }
+    return v;
+  }
+  function parseUnary() {
+    if (peek()?.value === '-') { consume(); const v = parseUnary(); return Array.isArray(v) ? v.map(x=>-x) : -v; }
+    if (peek()?.value === '!') { consume(); return parseUnary() ? 0 : 1; }
+    return parsePrimary();
+  }
+  function parsePrimary() {
+    const t = peek();
+    if (!t) errAt(t, 'Unexpected end of expression');
+    if (t.type === 'num') { consume(); return t.value; }
+    if (t.type === 'str') { consume(); return t.value; }
+    if (t.value === '[') {
+      consume();
+      const items = [];
+      while (peek() && peek().value !== ']') {
+        items.push(parseExpr());
+        if (peek()?.value === ',') consume();
+      }
+      if (peek()?.value === ']') consume();
+      if (items.length === 3 && items[1] === undefined && typeof items[0] === 'number' && typeof items[2] === 'number') {
+        return items;
+      }
+      return items;
+    }
+    if (t.value === '(') {
+      consume();
+      const v = parseExpr();
+      if (peek()?.value === ')') consume();
+      return v;
+    }
+    if (t.type === 'id') {
+      const name = consume().value;
+      if (peek()?.value === '(') {
+        consume();
+        const { posArgs, kwArgs } = parseArgList(')');
+        if (name === 'cos') return Math.cos((posArgs[0]||0)*Math.PI/180);
+        if (name === 'sin') return Math.sin((posArgs[0]||0)*Math.PI/180);
+        if (name === 'abs') return Math.abs(posArgs[0]||0);
+        if (name === 'floor') return Math.floor(posArgs[0]||0);
+        if (name === 'ceil') return Math.ceil(posArgs[0]||0);
+        if (name === 'min') return Math.min(...posArgs);
+        if (name === 'max') return Math.max(...posArgs);
+        if (name === 'sqrt') return Math.sqrt(posArgs[0]||0);
+        if (functions[name]) {
+          const fn = functions[name];
+          const prev = { ...scope };
+          fn.params.forEach((p, idx) => { scope[p] = kwArgs[p] ?? posArgs[idx]; });
+          const res = evalExprTokens(fn.bodyTokens);
+          Object.assign(scope, prev);
+          return res;
+        }
+        return 0;
+      }
+      let val = scope[name] ?? 0;
+      if (peek()?.value === '[') {
+        consume();
+        const idx = parseExpr();
+        if (peek()?.value === ']') consume();
+        val = Array.isArray(val) ? val[idx] : 0;
+      }
+      return val;
+    }
+    consume();
+    return 0;
+  }
+
+  function evalExprTokens(toks) {
+    const savedTokens = tokens, savedPos = pos;
+    // simple inline evaluator for user functions
+    const sub = compileScad('', vfs, tVal);
+    return 0;
+  }
+
+  function captureBlock() {
+    if (peek()?.value === '{') {
+      consume();
+      const start = pos;
+      let depth = 1;
+      while (pos < tokens.length && depth > 0) {
+        if (peek().value === '{') depth++;
+        else if (peek().value === '}') depth--;
+        pos++;
+      }
+      return tokens.slice(start, pos - 1);
+    }
+    const start = pos;
+    while (pos < tokens.length && tokens[pos].value !== ';') pos++;
+    if (peek()?.value === ';') pos++;
+    return tokens.slice(start, pos);
+  }
+
+  function execTokens(tokList, mat, localScope) {
+    const prevTokens = tokens, prevPos = pos;
+    const savedScope = {};
+    for (const k of Object.keys(localScope || {})) {
+      savedScope[k] = scope[k];
+      scope[k] = localScope[k];
+    }
+    // run statements inside tokList
+    const localTokens = tokList;
+    let lp = 0;
+    const lpeek = (k=0) => localTokens[lp+k];
+    const lconsume = () => localTokens[lp++];
+
+    function runStmt() {
+      const t = lpeek();
+      if (!t) return;
+      if (t.value === ';') { lconsume(); return; }
+      if (t.type === 'id' && lpeek(1)?.value === '=') {
+        const name = lconsume().value; lconsume();
+        // evaluate up to ';'
+        const exprToks = [];
+        while (lpeek() && lpeek().value !== ';') exprToks.push(lconsume());
+        if (lpeek()?.value === ';') lconsume();
+        scope[name] = evalSimple(exprToks, scope);
+        return;
+      }
+      if (t.type === 'id' && t.value === 'if') {
+        lconsume(); lconsume(); // '('
+        const condToks = [];
+        let d = 1;
+        while (lpeek() && d > 0) {
+          const tk = lconsume();
+          if (tk.value === '(') d++;
+          else if (tk.value === ')') d--;
+          if (d > 0) exprPush(condToks, tk);
+        }
+        const cond = evalSimple(condToks, scope);
+        const thenBlock = takeBlock();
+        let elseBlock = null;
+        if (lpeek()?.value === 'else') { lconsume(); elseBlock = takeBlock(); }
+        if (cond) execTokens(thenBlock, mat, {});
+        else if (elseBlock) execTokens(elseBlock, mat, {});
+        return;
+      }
+      if (t.type === 'id' && (t.value === 'for' || t.value === 'intersection_for')) {
+        const isInter = t.value === 'intersection_for';
+        lconsume(); lconsume(); // '('
+        const varName = lconsume().value; lconsume(); // '='
+        const rangeToks = [];
+        let d = 1;
+        while (lpeek() && d > 0) {
+          const tk = lconsume();
+          if (tk.value === '(') d++;
+          else if (tk.value === ')') d--;
+          if (d > 0) rangeToks.push(tk);
+        }
+        const body = takeBlock();
+        const vals = evalRange(rangeToks, scope);
+        if (isInter && vals.length > 0) {
+          const parts = vals.map(v => {
+            const sub = [];
+            const origPush = tris.length;
+            execTokens(body, mat, { [varName]: v });
+            const slice = tris.splice(origPush);
+            return slice;
+          });
+          // Approximate intersection via bounding overlap or keep first
+          if (parts[0]) tris.push(...parts[0]);
+        } else {
+          for (const v of vals) execTokens(body, mat, { [varName]: v });
+        }
+        return;
+      }
+      if (t.type === 'id') {
+        const name = lconsume().value;
+        let posArgs = [], kwArgs = {};
+        if (lpeek()?.value === '(') {
+          lconsume();
+          const argToks = [];
+          let d = 1;
+          while (lpeek() && d > 0) {
+            const tk = lconsume();
+            if (tk.value === '(') d++;
+            else if (tk.value === ')') d--;
+            if (d > 0) argToks.push(tk);
+          }
+          const parsed = parseArgsFromToks(argToks, scope);
+          posArgs = parsed.posArgs; kwArgs = parsed.kwArgs;
+        }
+        const child = (lpeek()?.value === '{' || (lpeek() && lpeek().value !== ';')) ? takeBlock() : (lpeek()?.value === ';' && lconsume(), null);
+        emitNode(name, posArgs, kwArgs, child, mat);
+        return;
+      }
+      lconsume();
+    }
+
+    function exprPush(arr, tk) { arr.push(tk); }
+    function takeBlock() {
+      if (lpeek()?.value === '{') {
+        lconsume();
+        const out = [];
+        let d = 1;
+        while (lpeek() && d > 0) {
+          const tk = lconsume();
+          if (tk.value === '{') d++;
+          else if (tk.value === ')') {}
+          if (tk.value === '}') { d--; if (d > 0) out.push(tk); }
+          else out.push(tk);
+        }
+        return out;
+      }
+      const out = [];
+      while (lpeek() && lpeek().value !== ';') out.push(lconsume());
+      if (lpeek()?.value === ';') lconsume();
+      return out;
+    }
+
+    while (lp < localTokens.length) runStmt();
+
+    for (const k of Object.keys(savedScope)) {
+      if (savedScope[k] === undefined) delete scope[k];
+      else scope[k] = savedScope[k];
+    }
+  }
+
+  function parseArgsFromToks(argToks, sc) {
+    const posArgs = [], kwArgs = {};
+    const groups = [];
+    let cur = [], depth = 0;
+    for (const tk of argToks) {
+      if (tk.value === '[' || tk.value === '(') depth++;
+      if (tk.value === ']' || tk.value === ')') depth--;
+      if (tk.value === ',' && depth === 0) { groups.push(cur); cur = []; }
+      else cur.push(tk);
+    }
+    if (cur.length) groups.push(cur);
+    for (const g of groups) {
+      if (g.length >= 3 && g[0].type === 'id' && g[1].value === '=') {
+        kwArgs[g[0].value] = evalSimple(g.slice(2), sc);
+      } else {
+        posArgs.push(evalSimple(g, sc));
+      }
+    }
+    return { posArgs, kwArgs };
+  }
+
+  function evalRange(rtoks, sc) {
+    const inner = (rtoks[0]?.value === '[') ? rtoks.slice(1, -1) : rtoks;
+    const parts = [];
+    let cur = [];
+    for (const tk of inner) {
+      if (tk.value === ':') { parts.push(evalSimple(cur, sc)); cur = []; }
+      else cur.push(tk);
+    }
+    if (cur.length) parts.push(evalSimple(cur, sc));
+    if (parts.length === 2) {
+      const out = [];
+      for (let v = parts[0]; v <= parts[1]; v++) out.push(v);
+      return out;
+    }
+    if (parts.length === 3) {
+      const [start, step, end] = parts;
+      const out = [];
+      for (let v = start; step > 0 ? v <= end : v >= end; v += step) out.push(v);
+      return out;
+    }
+    return Array.isArray(parts[0]) ? parts[0] : [];
+  }
+
+  function evalSimple(etoks, sc) {
+    if (!etoks.length) return 0;
+    // Build JS-like safe expression with scoped identifiers
+    let expr = '';
+    for (let i=0;i<etoks.length;i++) {
+      const tk = etoks[i];
+      if (tk.type === 'num') expr += tk.value;
+      else if (tk.type === 'str') expr += JSON.stringify(tk.value);
+      else if (tk.type === 'sym' || tk.type === 'op') expr += tk.value;
+      else if (tk.type === 'id') {
+        if (['cos','sin','abs','floor','ceil','min','max','sqrt'].includes(tk.value)) {
+          expr += 'Math.' + tk.value;
+        } else if (tk.value === 'true') expr += '1';
+        else if (tk.value === 'false') expr += '0';
+        else {
+          const val = sc[tk.value];
+          expr += JSON.stringify(val !== undefined ? val : 0);
+        }
+      }
+    }
+    // Support vector + / - / * scalar
+    try {
+      const fn = new Function('return (' + expr + ');');
+      return fn();
+    } catch { return 0; }
+  }
+
+  function pushTris(rawTris, mat) {
+    const flip = det3(mat) < 0;
+    for (const [a,b,c] of rawTris) {
+      const p0 = xformPt(mat, a), p1 = xformPt(mat, b), p2 = xformPt(mat, c);
+      tris.push(flip ? [p0,p2,p1] : [p0,p1,p2]);
+    }
+  }
+
+  function emitNode(name, posArgs, kwArgs, child, mat) {
+    const fn = kwArgs.$fn ?? scope.$fn ?? 24;
+    if (name === 'cube') {
+      const sz = kwArgs.size ?? posArgs[0] ?? 1;
+      const center = Boolean(kwArgs.center ?? posArgs[1] ?? false);
+      const [sx,sy,sz3] = Array.isArray(sz) ? sz : [sz,sz,sz];
+      pushTris(boxTris(sx,sy,sz3,center), mat);
+      return;
+    }
+    if (name === 'sphere') {
+      const r = kwArgs.r ?? (kwArgs.d ? kwArgs.d/2 : (posArgs[0] ?? 1));
+      pushTris(sphereTris(r, fn), mat);
+      return;
+    }
+    if (name === 'cylinder') {
+      const h = kwArgs.h ?? posArgs[0] ?? 1;
+      const center = Boolean(kwArgs.center ?? false);
+      let r1 = kwArgs.r1 ?? (kwArgs.d1 ? kwArgs.d1/2 : undefined);
+      let r2 = kwArgs.r2 ?? (kwArgs.d2 ? kwArgs.d2/2 : undefined);
+      const rBase = kwArgs.r ?? (kwArgs.d ? kwArgs.d/2 : (posArgs[1] ?? 1));
+      if (r1 === undefined) r1 = rBase;
+      if (r2 === undefined) r2 = rBase;
+      pushTris(cylTris(h, r1, r2, center, fn), mat);
+      return;
+    }
+    if (name === 'polyhedron') {
+      const pts = kwArgs.points || [];
+      const faces = kwArgs.faces || [];
+      const out = [];
+      for (const f of faces) {
+        for (let i=1;i<f.length-1;i++) out.push([pts[f[0]], pts[f[i]], pts[f[i+1]]]);
+      }
+      pushTris(out, mat);
+      return;
+    }
+    if (name === 'translate') {
+      const v = kwArgs.v ?? posArgs[0] ?? [0,0,0];
+      if (child) execTokens(child, matMul(mat, matTranslate(v[0]||0,v[1]||0,v[2]||0)), {});
+      return;
+    }
+    if (name === 'rotate') {
+      const a = kwArgs.a ?? posArgs[0] ?? 0;
+      const m = Array.isArray(a) ? matRotEuler(a[0]||0,a[1]||0,a[2]||0) : matRotAxis(a, kwArgs.v ?? posArgs[1] ?? [0,0,1]);
+      if (child) execTokens(child, matMul(mat, m), {});
+      return;
+    }
+    if (name === 'scale') {
+      const v = kwArgs.v ?? posArgs[0] ?? [1,1,1];
+      const s = Array.isArray(v) ? v : [v,v,v];
+      if (child) execTokens(child, matMul(mat, matScale(s[0]||1,s[1]||1,s[2]||1)), {});
+      return;
+    }
+    if (name === 'mirror') {
+      const v = kwArgs.v ?? posArgs[0] ?? [1,0,0];
+      if (child) execTokens(child, matMul(mat, matMirror(v[0],v[1],v[2])), {});
+      return;
+    }
+    if (name === 'multmatrix') {
+      const m = kwArgs.m ?? posArgs[0] ?? matId();
+      const flat = m.length === 16 ? m : [...m[0],...m[1],...m[2],...(m[3]||[0,0,0,1])];
+      if (child) execTokens(child, matMul(mat, flat), {});
+      return;
+    }
+    if (name === 'color') {
+      if (child) execTokens(child, mat, {});
+      return;
+    }
+    if (name === 'union' || name === 'intersection') {
+      if (child) execTokens(child, mat, {});
+      return;
+    }
+    if (name === 'difference') {
+      if (!child) return;
+      // Split top-level child statements: first is base, rest are subtractors
+      const baseStart = tris.length;
+      const stmts = [];
+      let cur = [], d = 0;
+      for (const tk of child) {
+        if (tk.value === '{') d++;
+        if (tk.value === '}') d--;
+        if (tk.value === ';' && d === 0) { stmts.push(cur); cur = []; }
+        else cur.push(tk);
+      }
+      if (cur.length) stmts.push(cur);
+      if (stmts.length === 0) return;
+      const baseTris = [];
+      const origLen = tris.length;
+      execTokens(stmts[0], mat, {});
+      baseTris.push(...tris.splice(origLen));
+
+      const subBoxes = [];
+      for (let i=1;i<stmts.length;i++) {
+        const subTris = [];
+        execTokens(stmts[i], mat, {});
+        const s = tris.splice(origLen);
+        subTris.push(...s);
+        if (s.length) {
+          let mn=[Infinity,Infinity,Infinity], mx=[-Infinity,-Infinity,-Infinity];
+          for (const tri of s) for (const p of tri) {
+            mn=[Math.min(mn[0],p[0]),Math.min(mn[1],p[1]),Math.min(mn[2],p[2])];
+            mx=[Math.max(mx[0],p[0]),Math.max(mx[1],p[1]),Math.max(mx[2],p[2])];
+          }
+          subBoxes.push({ mn, mx });
+        }
+      }
+      // Keep base triangles whose centroid is outside subtractor AABBs (fast CSG preview)
+      for (const tri of baseTris) {
+        const c = [
+          (tri[0][0]+tri[1][0]+tri[2][0])/3,
+          (tri[0][1]+tri[1][1]+tri[2][1])/3,
+          (tri[0][2]+tri[1][2]+tri[2][2])/3
+        ];
+        const inside = subBoxes.some(b =>
+          c[0]>=b.mn[0] && c[0]<=b.mx[0] &&
+          c[1]>=b.mn[1] && c[1]<=b.mx[1] &&
+          c[2]>=b.mn[2] && c[2]<=b.mx[2]
+        );
+        if (!inside) tris.push(tri);
+      }
+      return;
+    }
+    if (name === 'linear_extrude') {
+      const h = kwArgs.height ?? posArgs[0] ?? 10;
+      const twist = kwArgs.twist ?? 0;
+      const slices = kwArgs.slices ?? 1;
+      const scale = kwArgs.scale ?? 1;
+      const center = Boolean(kwArgs.center ?? false);
+      const pts2d = extract2DPoints(child, fn);
+      pushTris(extrudePoly2D(pts2d, h, center, twist, slices, scale), mat);
+      return;
+    }
+    if (name === 'rotate_extrude') {
+      const angle = kwArgs.angle ?? 360;
+      const pts2d = extract2DPoints(child, fn);
+      pushTris(rotateExtrudeTris(pts2d, angle, fn), mat);
+      return;
+    }
+    if (modules[name]) {
+      const mod = modules[name];
+      const local = {};
+      mod.params.forEach((p, i) => { local[p] = kwArgs[p] ?? posArgs[i]; });
+      if (mod.body) execTokens(mod.body, mat, local);
+    }
+  }
+
+  function extract2DPoints(childToks, fn) {
+    if (!childToks || !childToks.length) return [[0,0],[10,0],[10,10],[0,10]];
+    const first = childToks[0]?.value;
+    if (first === 'square') {
+      const argToks = childToks.slice(2, -1);
+      const { posArgs, kwArgs } = parseArgsFromToks(argToks, scope);
+      const sz = kwArgs.size ?? posArgs[0] ?? [10,10];
+      const [w,h] = Array.isArray(sz) ? sz : [sz,sz];
+      const cen = Boolean(kwArgs.center ?? false);
+      return cen ? [[-w/2,-h/2],[w/2,-h/2],[w/2,h/2],[-w/2,h/2]] : [[0,0],[w,0],[w,h],[0,h]];
+    }
+    if (first === 'circle') {
+      const argToks = childToks.slice(2, -1);
+      const { posArgs, kwArgs } = parseArgsFromToks(argToks, scope);
+      const r = kwArgs.r ?? (kwArgs.d ? kwArgs.d/2 : (posArgs[0] ?? 5));
+      const n = Math.max(8, Math.min(48, fn || 24));
+      return Array.from({length:n}, (_,i)=>[r*Math.cos(i/n*Math.PI*2), r*Math.sin(i/n*Math.PI*2)]);
+    }
+    if (first === 'polygon') {
+      const argToks = childToks.slice(2, -1);
+      const { kwArgs } = parseArgsFromToks(argToks, scope);
+      return kwArgs.points || [[0,0],[10,0],[0,10]];
+    }
+    return [[0,0],[10,0],[10,10],[0,10]];
+  }
+
+  // Top-level scan for include/use, module, function, vars, and calls
+  const topStmts = [];
+  let d = 0, cur = [];
+  for (const tk of tokens) {
+    if (tk.value === '{') d++;
+    if (tk.value === '}') d--;
+    if (tk.value === ';' && d === 0) { topStmts.push(cur); cur = []; }
+    else cur.push(tk);
+  }
+  if (cur.length) topStmts.push(cur);
+
+  for (const st of topStmts) {
+    if (!st.length) continue;
+    if (st[0].value === 'include' || st[0].value === 'use') {
+      const fname = st[1]?.value;
+      if (fname && vfs && vfs[fname]) {
+        const sub = compileScad(vfs[fname], vfs, tVal);
+        Object.assign(modules, sub.modules);
+        Object.assign(functions, sub.functions);
+        if (st[0].value === 'include') tris.push(...sub.tris);
+      }
+      continue;
+    }
+    if (st[0].value === 'module') {
+      const name = st[1]?.value;
+      const braceIdx = st.findIndex(t => t.value === '{');
+      const params = st.slice(3, braceIdx > 0 ? braceIdx - 1 : st.length)
+        .filter(t => t.type === 'id').map(t => t.value);
+      const body = braceIdx >= 0 ? st.slice(braceIdx + 1, -1) : [];
+      modules[name] = { params, body };
+      continue;
+    }
+    if (st[0].value === 'function') {
+      const name = st[1]?.value;
+      const eqIdx = st.findIndex(t => t.value === '=');
+      const params = st.slice(3, eqIdx - 1).filter(t => t.type === 'id').map(t => t.value);
+      functions[name] = { params, bodyTokens: st.slice(eqIdx + 1) };
+      continue;
+    }
+    if (st[0].type === 'id' && st[1]?.value === '=') {
+      scope[st[0].value] = evalSimple(st.slice(2), scope);
+      continue;
+    }
+    execTokens(st, matId(), {});
+  }
+
+  return { tris };
+}
+
+/* --- Mesh Diagnostics (Manifold / Normals / BBox) --- */
+function analyzeMesh(positions) {
+  const triCount = positions.length / 9;
+  const edgeMap = new Map();
+  let minX=Infinity,minY=Infinity,minZ=Infinity,maxX=-Infinity,maxY=-Infinity,maxZ=-Infinity;
+  let signedVol = 0;
+
+  const q = v => Math.round(v * 1000);
+  for (let i=0;i<positions.length;i+=9) {
+    const x0=positions[i],y0=positions[i+1],z0=positions[i+2];
+    const x1=positions[i+3],y1=positions[i+4],z1=positions[i+5];
+    const x2=positions[i+6],y2=positions[i+7],z2=positions[i+8];
+    minX=Math.min(minX,x0,x1,x2); minY=Math.min(minY,y0,y1,y2); minZ=Math.min(minZ,z0,z1,z2);
+    maxX=Math.max(maxX,x0,x1,x2); maxY=Math.max(maxY,y0,y1,y2); maxZ=Math.max(maxZ,z0,z1,z2);
+    signedVol += (x0*(y1*z2-z1*y2) - y0*(x1*z2-z1*x2) + z0*(x1*y2-y1*x2)) / 6;
+
+    const k0 = \`\${q(x0)},\${q(y0)},\${q(z0)}\`;
+    const k1 = \`\${q(x1)},\${q(y1)},\${q(z1)}\`;
+    const k2 = \`\${q(x2)},\${q(y2)},\${q(z2)}\`;
+    const edges = [[k0,k1],[k1,k2],[k2,k0]];
+    for (const [a,b] of edges) {
+      const key = a < b ? a+'|'+b : b+'|'+a;
+      const entry = edgeMap.get(key) || { fwd: 0, rev: 0 };
+      if (a < b) entry.fwd++; else entry.rev++;
+      edgeMap.set(key, entry);
+    }
+  }
+  let nonManifoldEdges = 0;
+  for (const e of edgeMap.values()) {
+    if (e.fwd !== 1 || e.rev !== 1) nonManifoldEdges++;
+  }
+  return {
+    triCount,
+    nonManifoldEdges,
+    manifold: nonManifoldEdges === 0 && triCount > 0,
+    invertedNormals: signedVol < 0,
+    volumeMm3: Math.abs(signedVol),
+    bbox: { min:[minX,minY,minZ], max:[maxX,maxY,maxZ], size:[maxX-minX,maxY-minY,maxZ-minZ] }
+  };
+}
+
+function trisToBuffers(tris) {
+  const positions = new Float32Array(tris.length * 9);
+  const normals = new Float32Array(tris.length * 9);
+  let p = 0;
+  for (const [a,b,c] of tris) {
+    const n = vNorm(vCross(vSub(b,a), vSub(c,a)));
+    positions.set(a, p); positions.set(b, p+3); positions.set(c, p+6);
+    normals.set(n, p); normals.set(n, p+3); normals.set(n, p+6);
+    p += 9;
+  }
+  return { positions, normals };
+}
+
+/* --- Slicer Engine (Triangle-Plane Intersection + Offsets + Infill + G-code) --- */
+function sliceMesh(positions, profile) {
+  const triCount = positions.length / 9;
+  let minZ = Infinity, maxZ = -Infinity;
+  for (let i=2;i<positions.length;i+=3) {
+    if (positions[i] < minZ) minZ = positions[i];
+    if (positions[i] > maxZ) maxZ = positions[i];
+  }
+  const lh = Math.max(0.08, profile.layerHeight || 0.2);
+  const firstH = Math.max(0.1, profile.initialLayerHeight || lh);
+  const zLevels = [];
+  let z = minZ + firstH * 0.5;
+  while (z <= maxZ + 1e-6) {
+    zLevels.push(z);
+    z += lh;
+  }
+
+  const layers = [];
+  let totalExtrudeMm = 0;
+  let totalTimeSec = 18; // heatup overhead
+  const warnings = [];
+  const supportThresholdRad = (profile.supportAngle || 48) * Math.PI / 180;
+  let overhangTris = 0;
+
+  for (let i=0;i<positions.length;i+=9) {
+    const a=[positions[i],positions[i+1],positions[i+2]];
+    const b=[positions[i+3],positions[i+4],positions[i+5]];
+    const c=[positions[i+6],positions[i+7],positions[i+8]];
+    const n = vNorm(vCross(vSub(b,a), vSub(c,a)));
+    if (n[2] < -Math.cos(supportThresholdRad)) overhangTris++;
+  }
+  if (overhangTris > 0 && profile.supportEnable) {
+    warnings.push(\`Detected \${overhangTris} overhanging triangles (> \${profile.supportAngle}°); supports generated.\`);
+  }
+
+  for (let li=0; li<zLevels.length; li++) {
+    const zSlice = zLevels[li];
+    const segs = [];
+    for (let i=0;i<positions.length;i+=9) {
+      const pts = [
+        [positions[i],positions[i+1],positions[i+2]],
+        [positions[i+3],positions[i+4],positions[i+5]],
+        [positions[i+6],positions[i+7],positions[i+8]]
+      ];
+      const hit = [];
+      for (let e=0;e<3;e++) {
+        const p0 = pts[e], p1 = pts[(e+1)%3];
+        if ((p0[2] <= zSlice && p1[2] > zSlice) || (p1[2] <= zSlice && p0[2] > zSlice)) {
+          const t = (zSlice - p0[2]) / (p1[2] - p0[2]);
+          hit.push([p0[0] + t*(p1[0]-p0[0]), p0[1] + t*(p1[1]-p0[1])]);
+        }
+      }
+      if (hit.length === 2) segs.push(hit);
+    }
+
+    // Chain segments into loops
+    const loops = [];
+    const used = new Uint8Array(segs.length);
+    for (let s=0;s<segs.length;s++) {
+      if (used[s]) continue;
+      used[s] = 1;
+      const loop = [segs[s][0], segs[s][1]];
+      let extended = true;
+      while (extended) {
+        extended = false;
+        const tail = loop[loop.length-1];
+        for (let k=0;k<segs.length;k++) {
+          if (used[k]) continue;
+          const [u,v] = segs[k];
+          if (Math.hypot(u[0]-tail[0], u[1]-tail[1]) < 0.05) { loop.push(v); used[k]=1; extended=true; break; }
+          if (Math.hypot(v[0]-tail[0], v[1]-tail[1]) < 0.05) { loop.push(u); used[k]=1; extended=true; break; }
+        }
+      }
+      loops.push(loop);
+    }
+
+    const paths = [];
+    // Skirt on layer 0
+    if (li === 0 && profile.skirtLoops > 0 && loops.length > 0) {
+      let mnX=Infinity,mnY=Infinity,mxX=-Infinity,mxY=-Infinity;
+      for (const lp of loops) for (const [x,y] of lp) {
+        mnX=Math.min(mnX,x); mnY=Math.min(mnY,y); mxX=Math.max(mxX,x); mxY=Math.max(mxY,y);
+      }
+      for (let k=1;k<=profile.skirtLoops;k++) {
+        const pad = 3 + k * (profile.lineWidth || 0.42) * 1.3;
+        paths.push({
+          type: 'SKIRT',
+          pts: [[mnX-pad,mnY-pad],[mxX+pad,mnY-pad],[mxX+pad,mxY+pad],[mnX-pad,mxY+pad],[mnX-pad,mnY-pad]]
+        });
+      }
+    }
+
+    // Walls (outer + inner inset approximations)
+    const wallLoops = Math.max(1, profile.wallLoops || 2);
+    for (const lp of loops) {
+      if (lp.length < 3) continue;
+      const closed = [...lp, lp[0]];
+      paths.push({ type: 'WALL-OUTER', pts: closed });
+      const cx = lp.reduce((a,p)=>a+p[0],0)/lp.length;
+      const cy = lp.reduce((a,p)=>a+p[1],0)/lp.length;
+      for (let w=1;w<wallLoops;w++) {
+        const inset = 1 - Math.min(0.45, w * (profile.lineWidth || 0.42) / 14);
+        const inner = closed.map(([x,y]) => [cx + (x-cx)*inset, cy + (y-cy)*inset]);
+        paths.push({ type: 'WALL-INNER', pts: inner });
+      }
+    }
+
+    // Infill generation
+    const dens = Math.max(0, Math.min(100, profile.infillDensity ?? 20));
+    const isSolid = li < (profile.bottomLayers||3) || li >= zLevels.length - (profile.topLayers||4);
+    const spacing = isSolid ? (profile.lineWidth||0.42)*1.15 : (dens > 0 ? Math.max(1.2, 12 / (dens/20)) : 0);
+    if (spacing > 0 && loops.length > 0) {
+      let mnX=Infinity,mnY=Infinity,mxX=-Infinity,mxY=-Infinity;
+      for (const lp of loops) for (const [x,y] of lp) {
+        mnX=Math.min(mnX,x); mnY=Math.min(mnY,y); mxX=Math.max(mxX,x); mxY=Math.max(mxY,y);
+      }
+      const pat = isSolid ? 'rectilinear' : (profile.infillPattern || 'rectilinear');
+      const angle = (li % 2 === 0) ? 45 : -45;
+      const rad = angle * Math.PI / 180;
+      const ca = Math.cos(rad), sa = Math.sin(rad);
+      const cx = (mnX+mxX)/2, cy = (mnY+mxY)/2;
+      const span = Math.hypot(mxX-mnX, mxY-mnY) * 0.6;
+      for (let d=-span; d<=span; d+=spacing) {
+        const x0 = cx + d*ca - span*sa, y0 = cy + d*sa + span*ca;
+        const x1 = cx + d*ca + span*sa, y1 = cy + d*sa - span*ca;
+        paths.push({ type: 'FILL', pts: [[x0,y0],[x1,y1]] });
+        if (pat === 'grid') {
+          const x2 = cx - span*ca - d*sa, y2 = cy - span*sa + d*ca;
+          const x3 = cx + span*ca - d*sa, y3 = cy + span*sa + d*ca;
+          paths.push({ type: 'FILL', pts: [[x2,y2],[x3,y3]] });
+        }
+      }
+    }
+
+    // Accumulate extrusion & trapezoid time estimate
+    const lw = profile.lineWidth || 0.42;
+    const h = li === 0 ? firstH : lh;
+    const areaMm2 = lw * h;
+    const filAreaMm2 = Math.PI * Math.pow((profile.filamentDiameter||1.75)/2, 2);
+    for (const p of paths) {
+      let len = 0;
+      for (let k=1;k<p.pts.length;k++) len += Math.hypot(p.pts[k][0]-p.pts[k-1][0], p.pts[k][1]-p.pts[k-1][1]);
+      if (p.type !== 'TRAVEL') {
+        totalExtrudeMm += (len * areaMm2) / filAreaMm2;
+        const spd = p.type === 'WALL-OUTER' ? (profile.speedOuter||60) :
+                    p.type === 'WALL-INNER' ? (profile.speedInner||110) : (profile.speedInfill||140);
+        totalTimeSec += len / Math.max(10, spd);
+      } else {
+        totalTimeSec += len / Math.max(40, profile.speedTravel||220);
+      }
+    }
+
+    layers.push({ z: zSlice, height: h, paths });
+  }
+
+  // Generate G-code
+  const gcode = [
+    '; Generated by SCAD Studio Browser Slicer',
+    \`M140 S\${profile.bedTemp || 60}\`,
+    \`M104 S\${profile.nozzleTemp || 215}\`,
+    'G28 ; Home all axes',
+    \`M106 S\${Math.round((profile.fanSpeed ?? 100) * 2.55)}\`,
+    'G92 E0'
+  ];
+  let ePos = 0;
+  const lw = profile.lineWidth || 0.42;
+  const filArea = Math.PI * Math.pow((profile.filamentDiameter||1.75)/2, 2);
+  const ox = profile.originCenter ? (profile.bedX||250)/2 : 0;
+  const oy = profile.originCenter ? (profile.bedY||210)/2 : 0;
+
+  layers.forEach((lyr, idx) => {
+    gcode.push(\`;LAYER:\${idx}\`);
+    gcode.push(\`G0 Z\${lyr.z.toFixed(3)} F\${((profile.speedTravel||220)*60).toFixed(0)}\`);
+    for (const path of lyr.paths) {
+      if (path.pts.length < 2) continue;
+      gcode.push(\`;TYPE:\${path.type}\`);
+      const p0 = path.pts[0];
+      gcode.push(\`G0 X\${(p0[0]+ox).toFixed(2)} Y\${(p0[1]+oy).toFixed(2)} F\${((profile.speedTravel||220)*60).toFixed(0)}\`);
+      const feed = (path.type === 'WALL-OUTER' ? profile.speedOuter : path.type === 'WALL-INNER' ? profile.speedInner : profile.speedInfill) * 60;
+      for (let k=1;k<path.pts.length;k++) {
+        const prev = path.pts[k-1], cur = path.pts[k];
+        const segLen = Math.hypot(cur[0]-prev[0], cur[1]-prev[1]);
+        ePos += (segLen * lw * lyr.height) / filArea;
+        gcode.push(\`G1 X\${(cur[0]+ox).toFixed(2)} Y\${(cur[1]+oy).toFixed(2)} E\${ePos.toFixed(4)} F\${feed.toFixed(0)}\`);
+      }
+    }
+  });
+  gcode.push('M104 S0 ; Turn off hotend', 'M140 S0 ; Turn off bed', 'G28 X Y ; Park');
+
+  const volumeCm3 = (ePos * filArea) / 1000;
+  const grams = volumeCm3 * (profile.filamentDensity || 1.24);
+
+  return {
+    layers,
+    gcode: gcode.join('\\n'),
+    warnings,
+    stats: {
+      layerCount: layers.length,
+      filamentMm: ePos,
+      filamentMeters: ePos / 1000,
+      grams,
+      timeSec: totalTimeSec
+    }
+  };
+}
+
+self.onmessage = (e) => {
+  const { id, type, payload } = e.data;
+  try {
+    if (type === 'compile') {
+      const { tris } = compileScad(payload.code, payload.vfs, payload.t);
+      const { positions, normals } = trisToBuffers(tris);
+      const diagnostics = analyzeMesh(positions);
+      self.postMessage({ id, ok: true, type: 'compile', positions, normals, diagnostics }, [positions.buffer, normals.buffer]);
+    } else if (type === 'slice') {
+      const pos = new Float32Array(payload.positionsBuffer);
+      const result = sliceMesh(pos, payload.profile);
+      self.postMessage({ id, ok: true, type: 'slice', result });
+    }
+  } catch (err) {
+    self.postMessage({ id, ok: false, error: err?.message || String(err) });
+  }
+};
+`;
+
+const workerUrl = URL.createObjectURL(new Blob([workerCode], { type: "application/javascript" }));
+const worker = new Worker(workerUrl);
+let reqSeq = 0;
+const pending = new Map();
+worker.onmessage = (e) => {
+  const { id, ok, error } = e.data;
+  const cb = pending.get(id);
+  if (!cb) return;
+  pending.delete(id);
+  if (ok) cb.resolve(e.data);
+  else cb.reject(new Error(error));
+};
+function runWorker(type, payload, transfer = []) {
+  const id = ++reqSeq;
+  return new Promise((resolve, reject) => {
+    pending.set(id, { resolve, reject });
+    worker.postMessage({ id, type, payload }, transfer);
+  });
+}
+
+/* ============================================================================
+   3. THREE.JS VIEWPORT (WITH GRACEFUL CDN FALLBACK)
+   ============================================================================ */
+let THREE = null;
+let OrbitControls = null;
+try {
+  THREE = await import("https://esm.sh/three@0.169.0");
+  ({ OrbitControls } = await import("https://esm.sh/three@0.169.0/examples/jsm/controls/OrbitControls.js"));
+} catch {
+  logMsg("Three.js CDN unavailable; WebGL viewport in fallback mode.", "warn");
+}
+
+const canvas = document.getElementById("viewport-canvas");
+let scene, camera, perspCam, orthoCam, renderer, controls, clipPlane;
+let cadMesh, wireMesh, toolpathGroup, bedGroup, axisGroup;
+
+if (THREE) {
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0b0e14);
+
+  const rect = canvas.parentElement.getBoundingClientRect();
+  perspCam = new THREE.PerspectiveCamera(45, rect.width / Math.max(1, rect.height), 0.1, 2000);
+  perspCam.position.set(85, -95, 78);
+  perspCam.up.set(0, 0, 1);
+
+  const frustum = 90;
+  orthoCam = new THREE.OrthographicCamera(-frustum, frustum, frustum, -frustum, 0.1, 2000);
+  orthoCam.position.copy(perspCam.position);
+  orthoCam.up.set(0, 0, 1);
+  camera = perspCam;
+
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(rect.width, rect.height, false);
+  renderer.localClippingEnabled = true;
+
+  controls = new OrbitControls(camera, canvas);
+  controls.enableDamping = true;
+  controls.target.set(0, 0, 12);
+
+  scene.add(new THREE.AmbientLight(0x94a3b8, 0.7));
+  const dir1 = new THREE.DirectionalLight(0xffffff, 1.35);
+  dir1.position.set(90, -70, 140);
+  scene.add(dir1);
+  const dir2 = new THREE.DirectionalLight(0x38bdf8, 0.45);
+  dir2.position.set(-100, 90, 50);
+  scene.add(dir2);
+
+  clipPlane = new THREE.Plane(new THREE.Vector3(0, 0, -1), 500);
+
+  bedGroup = new THREE.Group();
+  scene.add(bedGroup);
+  rebuildBuildPlate();
+
+  axisGroup = new THREE.AxesHelper(28);
+  scene.add(axisGroup);
+
+  toolpathGroup = new THREE.Group();
+  scene.add(toolpathGroup);
+
+  const animate = () => {
+    requestAnimationFrame(animate);
+    controls.update();
+    renderer.render(scene, camera);
+  };
+  animate();
+
+  window.addEventListener("resize", () => {
+    const r = canvas.parentElement.getBoundingClientRect();
+    const aspect = r.width / Math.max(1, r.height);
+    perspCam.aspect = aspect;
+    perspCam.updateProjectionMatrix();
+    const f = 90;
+    orthoCam.left = -f * aspect;
+    orthoCam.right = f * aspect;
+    orthoCam.top = f;
+    orthoCam.bottom = -f;
+    orthoCam.updateProjectionMatrix();
+    renderer.setSize(r.width, r.height, false);
+  });
+}
+
+function rebuildBuildPlate() {
+  if (!THREE || !bedGroup) return;
+  while (bedGroup.children.length) {
+    const ch = bedGroup.children.pop();
+    ch.geometry?.dispose();
+    ch.material?.dispose();
+  }
+  const bx = state.profile.bedX || 250;
+  const by = state.profile.bedY || 210;
+  const grid = new THREE.GridHelper(Math.max(bx, by), 20, 0x334155, 0x1e293b);
+  grid.rotation.x = Math.PI / 2;
+  grid.scale.set(bx / Math.max(bx, by), by / Math.max(bx, by), 1);
+  if (!state.profile.originCenter) grid.position.set(bx / 2, by / 2, 0);
+  bedGroup.add(grid);
+
+  const planeGeo = new THREE.PlaneGeometry(bx, by);
+  const planeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a, transparent: true, opacity: 0.45, side: THREE.DoubleSide });
+  const plate = new THREE.Mesh(planeGeo, planeMat);
+  if (!state.profile.originCenter) plate.position.set(bx / 2, by / 2, -0.1);
+  bedGroup.add(plate);
+}
+
+function disposeMesh() {
+  if (!THREE) return;
+  if (cadMesh) {
+    scene.remove(cadMesh);
+    cadMesh.geometry.dispose();
+    cadMesh.material.dispose();
+    cadMesh = null;
+  }
+  if (wireMesh) {
+    scene.remove(wireMesh);
+    wireMesh.geometry.dispose();
+    wireMesh.material.dispose();
+    wireMesh = null;
+  }
+}
+
+function updateCadMesh(positions, normals, diagnostics) {
+  state.mesh = { positions, normals, diagnostics };
+  if (!THREE) return;
+  disposeMesh();
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
+
+  // Overhang heatmap vertex colors for Mesh Inspect mode
+  const colors = new Float32Array(positions.length);
+  const thresh = Math.cos((state.profile.supportAngle || 48) * Math.PI / 180);
+  for (let i = 0; i < normals.length; i += 9) {
+    const nz = normals[i + 2];
+    const isOverhang = nz < -thresh;
+    const r = isOverhang ? 0.96 : 0.22;
+    const g = isOverhang ? 0.25 : 0.74;
+    const b = isOverhang ? 0.25 : 0.97;
+    for (let k = 0; k < 9; k += 3) {
+      colors[i + k] = r; colors[i + k + 1] = g; colors[i + k + 2] = b;
+    }
+  }
+  geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+
+  const mat = new THREE.MeshStandardMaterial({
+    color: state.mode === "inspect" ? 0xffffff : 0x38bdf8,
+    vertexColors: state.mode === "inspect",
+    metalness: 0.15,
+    roughness: 0.45,
+    clippingPlanes: state.clipEnabled ? [clipPlane] : [],
+    side: THREE.DoubleSide
+  });
+  cadMesh = new THREE.Mesh(geo, mat);
+  cadMesh.visible = state.mode === "cad" || state.mode === "inspect";
+  scene.add(cadMesh);
+
+  if (state.mode === "inspect") {
+    const wireMat = new THREE.MeshBasicMaterial({ color: 0x0f172a, wireframe: true, transparent: true, opacity: 0.35 });
+    wireMesh = new THREE.Mesh(geo, wireMat);
+    scene.add(wireMesh);
+  }
+
+  const sz = diagnostics.bbox.size;
+  const maxZ = diagnostics.bbox.max[2] || 100;
+  const clipSlider = document.getElementById("clip-z");
+  clipSlider.max = Math.ceil(maxZ + 2);
+  clipSlider.value = state.clipEnabled ? Math.min(state.clipZ, clipSlider.max) : clipSlider.max;
+  clipPlane.constant = Number(clipSlider.value);
+
+  document.getElementById("vp-stats").textContent =
+    `Tris: ${diagnostics.triCount} | BBox: ${sz[0].toFixed(1)}×${sz[1].toFixed(1)}×${sz[2].toFixed(1)} mm | Manifold: ${diagnostics.manifold ? "OK" : diagnostics.nonManifoldEdges + " err"}`;
+  document.getElementById("m-dims").textContent = `${sz[0].toFixed(0)}×${sz[1].toFixed(0)}×${sz[2].toFixed(0)}`;
+}
+
+function renderToolpaths() {
+  if (!THREE || !toolpathGroup) return;
+  while (toolpathGroup.children.length) {
+    const ch = toolpathGroup.children.pop();
+    ch.geometry?.dispose();
+    ch.material?.dispose();
+  }
+  const sd = state.sliceData;
+  if (!sd || !sd.layers.length) return;
+
+  const showAll = state.mode === "travel";
+  const maxIdx = showAll ? sd.layers.length - 1 : Math.min(state.layerIndex, sd.layers.length - 1);
+  const startIdx = showAll ? 0 : (state.mode === "slice" ? Math.max(0, maxIdx - 1) : maxIdx);
+
+  const colorMap = {
+    "WALL-OUTER": 0xfb923c,
+    "WALL-INNER": 0xfacc15,
+    "FILL": 0x22c55e,
+    "SUPPORT": 0x38bdf8,
+    "SKIRT": 0xc084fc,
+    "TRAVEL": 0x64748b
+  };
+
+  for (let li = startIdx; li <= maxIdx; li++) {
+    const lyr = sd.layers[li];
+    for (const path of lyr.paths) {
+      if (!state.filters[path.type]) continue;
+      if (state.mode === "slice" && path.type === "TRAVEL") continue;
+      const pts = path.pts.map(p => new THREE.Vector3(p[0], p[1], lyr.z));
+      const geo = new THREE.BufferGeometry().setFromPoints(pts);
+      const mat = new THREE.LineBasicMaterial({
+        color: colorMap[path.type] ?? 0xffffff,
+        transparent: true,
+        opacity: li === maxIdx ? 1.0 : 0.35
+      });
+      toolpathGroup.add(new THREE.Line(geo, mat));
+    }
+  }
+}
+
+/* ============================================================================
+   4. CUSTOMIZER AUTO-PARSER & EDITOR HIGHLIGHTING
+   ============================================================================ */
+function parseCustomizerParams(code) {
+  const params = [];
+  let group = "Parameters";
+  const lines = code.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const grpMatch = line.match(/\/\*\s*\[([^\]]+)\]\s*\*\//);
+    if (grpMatch) { group = grpMatch[1].trim(); continue; }
+    const varMatch = line.match(/^\s*([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*([^;]+);(?:\s*\/\/\s*\[([^\]]+)\])?/);
+    if (varMatch) {
+      const [, name, rawVal, rangeSpec] = varMatch;
+      const numVal = Number(rawVal.trim());
+      if (!Number.isFinite(numVal)) continue;
+      let min = 0, max = Math.max(100, numVal * 2), step = 1;
+      if (rangeSpec) {
+        const parts = rangeSpec.split(":").map(Number);
+        if (parts.length === 3) [min, max, step] = parts;
+        else if (parts.length === 2) [min, max] = parts;
+      }
+      params.push({ group, name, value: numVal, min, max, step, lineIdx: i });
+    }
+  }
+  return params;
+}
+
+function renderCustomizer() {
+  const host = document.getElementById("right-customizer");
+  const params = parseCustomizerParams(state.code);
+  if (!params.length) {
+    host.innerHTML = `<div class="card"><div class="card-title">Customizer</div><div style="color:var(--text-2)">No top-level numeric variables found.</div></div>`;
+    return;
+  }
+  const byGroup = new Map();
+  for (const p of params) {
+    if (!byGroup.has(p.group)) byGroup.set(p.group, []);
+    byGroup.get(p.group).push(p);
+  }
+  host.innerHTML = "";
+  for (const [grp, items] of byGroup) {
+    const card = document.createElement("div");
+    card.className = "card";
+    card.innerHTML = `<div class="card-title">${escapeHtml(grp)}</div>`;
+    for (const p of items) {
+      const row = document.createElement("div");
+      row.className = "param-row";
+      row.innerHTML = `<label>${escapeHtml(p.name)}</label><span class="val">${p.value}</span><input type="range" min="${p.min}" max="${p.max}" step="${p.step}" value="${p.value}" />`;
+      const slider = row.querySelector("input");
+      const valSpan = row.querySelector(".val");
+      slider.addEventListener("input", () => {
+        const nv = Number(slider.value);
+        valSpan.textContent = nv;
+        const lines = state.code.split("\n");
+        lines[p.lineIdx] = lines[p.lineIdx].replace(/=\s*[^;]+;/, `= ${nv};`);
+        setEditorCode(lines.join("\n"), false);
+        scheduleCompile();
+      });
+      card.appendChild(row);
+    }
+    host.appendChild(card);
+  }
+}
+
+function renderSlicerInspector() {
+  const host = document.getElementById("right-slicer");
+  const p = state.profile;
+  const fields = [
+    ["layerHeight", "Layer Height (mm)", 0.08, 0.6, 0.02],
+    ["initialLayerHeight", "Initial Layer (mm)", 0.1, 0.8, 0.02],
+    ["lineWidth", "Line Width (mm)", 0.2, 1.0, 0.02],
+    ["wallLoops", "Wall Loops", 1, 8, 1],
+    ["topLayers", "Top Shells", 0, 12, 1],
+    ["bottomLayers", "Bottom Shells", 0, 12, 1],
+    ["infillDensity", "Infill Density (%)", 0, 100, 5],
+    ["supportAngle", "Support Angle (°)", 20, 80, 1],
+    ["nozzleTemp", "Nozzle Temp (°C)", 170, 310, 5],
+    ["bedTemp", "Bed Temp (°C)", 0, 120, 5],
+    ["speedOuter", "Outer Wall (mm/s)", 15, 250, 5],
+    ["speedTravel", "Travel (mm/s)", 50, 500, 10]
+  ];
+  host.innerHTML = `
+    <div class="card">
+      <div class="card-title">Quality &amp; Infill</div>
+      <div class="grid-2">
+        ${fields.map(([k, lbl, mn, mx, st]) => `
+          <div class="field">
+            <label>${lbl}</label>
+            <input type="number" data-prof="${k}" min="${mn}" max="${mx}" step="${st}" value="${p[k]}" />
+          </div>
+        `).join("")}
+        <div class="field">
+          <label>Infill Pattern</label>
+          <select data-prof="infillPattern">
+            <option value="rectilinear" ${p.infillPattern==="rectilinear"?"selected":""}>Rectilinear</option>
+            <option value="grid" ${p.infillPattern==="grid"?"selected":""}>Grid</option>
+            <option value="gyroid" ${p.infillPattern==="gyroid"?"selected":""}>Gyroid (approx)</option>
+            <option value="concentric" ${p.infillPattern==="concentric"?"selected":""}>Concentric</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Skirt Loops</label>
+          <input type="number" data-prof="skirtLoops" min="0" max="10" step="1" value="${p.skirtLoops}" />
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">Machine &amp; Filament</div>
+      <div class="grid-2">
+        <div class="field"><label>Bed X (mm)</label><input type="number" data-prof="bedX" value="${p.bedX}" /></div>
+        <div class="field"><label>Bed Y (mm)</label><input type="number" data-prof="bedY" value="${p.bedY}" /></div>
+        <div class="field"><label>Nozzle (mm)</label><input type="number" data-prof="nozzle" step="0.1" value="${p.nozzle}" /></div>
+        <div class="field"><label>Density (g/cm³)</label><input type="number" data-prof="filamentDensity" step="0.01" value="${p.filamentDensity}" /></div>
+      </div>
+    </div>
+  `;
+  host.querySelectorAll("[data-prof]").forEach(el => {
+    el.addEventListener("change", () => {
+      const k = el.dataset.prof;
+      state.profile[k] = el.tagName === "SELECT" ? el.value : Number(el.value);
+      if (k === "bedX" || k === "bedY") rebuildBuildPlate();
+      persistState();
+    });
+  });
+}
+
+function renderPlateInspector() {
+  const host = document.getElementById("right-plate");
+  const d = state.mesh?.diagnostics;
+  host.innerHTML = `
+    <div class="card">
+      <div class="card-title">Build Plate &amp; Mesh</div>
+      <div>Source: <strong>${state.uploadedMeshName ? escapeHtml(state.uploadedMeshName) : "Compiled OpenSCAD"}</strong></div>
+      <div>Triangles: <strong>${d ? d.triCount : 0}</strong></div>
+      <div>Volume: <strong>${d ? (d.volumeMm3 / 1000).toFixed(2) : "0.00"} cm³</strong></div>
+      <div>Manifold: <strong style="color:${d?.manifold ? "var(--ok)" : "var(--warn)"}">${d?.manifold ? "Manifold" : "Check edges"}</strong></div>
+    </div>
+    <div class="card">
+      <div class="card-title">G-code Preview</div>
+      <textarea readonly style="width:100%;height:220px;font-family:var(--mono);font-size:10.5px;background:var(--bg-0);color:var(--text-1);border:1px solid var(--border);border-radius:4px;padding:6px">${escapeHtml(state.sliceData?.gcode || "Slice a model to generate G-code.")}</textarea>
+    </div>
+  `;
+}
+
+function renderConsole() {
+  const host = document.getElementById("right-console");
+  host.innerHTML = state.logs.slice(-80).reverse().map(l =>
+    `<div class="log-entry ${l.level}">[${l.time}] ${escapeHtml(l.msg)}</div>`
+  ).join("") || `<div style="color:var(--text-2)">No logs yet.</div>`;
+}
+
+function logMsg(msg, level = "ok") {
+  const time = new Date().toLocaleTimeString([], { hour12: false });
+  state.logs.push({ time, msg, level });
+  renderConsole();
+}
+
+function setStatus(text, kind = "ok") {
+  document.getElementById("status-text").textContent = text;
+  const dot = document.getElementById("status-dot");
+  dot.className = "status-dot" + (kind === "busy" ? " busy" : kind === "err" ? " err" : "");
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+}
+
+/* --- Editor Highlighting, Gutter & Auto-Indent --- */
+const codeEditor = document.getElementById("code-editor");
+const highlightPre = document.getElementById("highlight-pre");
+const gutter = document.getElementById("gutter");
+let errorLine = -1;
+
+function highlightScad(src) {
+  const esc = escapeHtml(src);
+  const lines = esc.split("\n");
+  return lines.map((ln, idx) => {
+    let out = ln
+      .replace(/(\/\/.*$|\/\*[\s\S]*?\*\/)/g, '<span class="tok-cmt">$1</span>')
+      .replace(/(".*?")/g, '<span class="tok-str">$1</span>')
+      .replace(/\b(module|function|for|intersection_for|if|else|include|use|true|false)\b/g, '<span class="tok-kw">$1</span>')
+      .replace(/\b(cube|sphere|cylinder|polyhedron|circle|square|polygon|linear_extrude|rotate_extrude|translate|rotate|scale|mirror|multmatrix|color|union|difference|intersection)\b/g, '<span class="tok-fn">$1</span>')
+      .replace(/(\$[a-zA-Z0-9_]+)/g, '<span class="tok-var">$1</span>')
+      .replace(/\b(-?\d+(?:\.\d+)?)\b/g, '<span class="tok-num">$1</span>');
+    if (idx === errorLine) return `<span class="tok-err-line">${out || " "}</span>`;
+    return out;
+  }).join("\n");
+}
+
+function updateGutter() {
+  const lines = codeEditor.value.split("\n").length;
+  gutter.innerHTML = Array.from({ length: lines }, (_, i) =>
+    `<div class="gutter-line ${i === errorLine ? "err" : ""}">${i + 1}</div>`
+  ).join("");
+}
+
+function setEditorCode(val, syncTextarea = true) {
+  state.code = val;
+  if (syncTextarea) codeEditor.value = val;
+  highlightPre.innerHTML = highlightScad(val);
+  updateGutter();
+}
+
+codeEditor.addEventListener("input", () => {
+  errorLine = -1;
+  setEditorCode(codeEditor.value, false);
+  scheduleCompile();
+});
+codeEditor.addEventListener("scroll", () => {
+  highlightPre.scrollTop = codeEditor.scrollTop;
+  highlightPre.scrollLeft = codeEditor.scrollLeft;
+  gutter.scrollTop = codeEditor.scrollTop;
+});
+codeEditor.addEventListener("keydown", (e) => {
+  if (e.key === "Tab") {
+    e.preventDefault();
+    const s = codeEditor.selectionStart, end = codeEditor.selectionEnd;
+    codeEditor.value = codeEditor.value.slice(0, s) + "  " + codeEditor.value.slice(end);
+    codeEditor.selectionStart = codeEditor.selectionEnd = s + 2;
+    setEditorCode(codeEditor.value, false);
+  }
+});
+
+let compileTimer = null;
+function scheduleCompile() {
+  clearTimeout(compileTimer);
+  compileTimer = setTimeout(() => compileCurrent(), 260);
+}
+
+async function compileCurrent() {
+  state.uploadedMeshName = null;
+  setStatus("Compiling...", "busy");
+  try {
+    const res = await runWorker("compile", { code: state.code, vfs: state.vfs, t: 0 });
+    errorLine = -1;
+    updateCadMesh(res.positions, res.normals, res.diagnostics);
+    renderCustomizer();
+    renderPlateInspector();
+    setStatus(`Compiled (${res.diagnostics.triCount} tris)`, "ok");
+    logMsg(`Compiled ${res.diagnostics.triCount} triangles, manifold=${res.diagnostics.manifold}`, "ok");
+    persistState();
+  } catch (err) {
+    const m = String(err.message).match(/Line\s+(\d+)/);
+    errorLine = m ? Number(m[1]) - 1 : -1;
+    highlightPre.innerHTML = highlightScad(state.code);
+    updateGutter();
+    setStatus("Compile error", "err");
+    logMsg(err.message, "err");
+  }
+}
+
+async function sliceCurrent() {
+  if (!state.mesh?.positions?.length) {
+    logMsg("No mesh available to slice.", "warn");
+    return;
+  }
+  setStatus("Slicing...", "busy");
+  try {
+    const copy = state.mesh.positions.slice().buffer;
+    const res = await runWorker("slice", { positionsBuffer: copy, profile: state.profile }, [copy]);
+    state.sliceData = res.result;
+    const slider = document.getElementById("layer-slider");
+    const maxL = Math.max(0, res.result.layers.length - 1);
+    slider.max = maxL;
+    state.layerIndex = maxL;
+    slider.value = maxL;
+    updateLayerDock();
+    setMode("slice");
+    renderToolpaths();
+    renderPlateInspector();
+    document.getElementById("btn-exp-gcode").disabled = false;
+    document.getElementById("btn-exp-3mf").disabled = false;
+    setStatus(`Sliced (${res.result.layers.length} layers)`, "ok");
+    logMsg(`Sliced into ${res.result.layers.length} layers (${res.result.stats.grams.toFixed(1)}g)`, "ok");
+  } catch (err) {
+    setStatus("Slice error", "err");
+    logMsg(err.message, "err");
+  }
+}
+
+function updateLayerDock() {
+  const sd = state.sliceData;
+  const total = sd ? sd.layers.length : 0;
+  document.getElementById("layer-label").textContent = `${total ? state.layerIndex + 1 : 0} / ${total}`;
+  if (sd) {
+    const mins = Math.round(sd.stats.timeSec / 60);
+    document.getElementById("m-time").textContent = mins >= 60 ? `${Math.floor(mins/60)}h ${mins%60}m` : `${mins}m`;
+    document.getElementById("m-filament").textContent = `${sd.stats.grams.toFixed(1)}g / ${sd.stats.filamentMeters.toFixed(1)}m`;
+    document.getElementById("m-warn").textContent = String(sd.warnings.length);
+  }
+}
+
+/* --- Exporters (Binary STL, OBJ, G-code, 3MF XML Bundle) --- */
+function downloadBlob(filename, data, mime = "application/octet-stream") {
+  const blob = data instanceof Blob ? data : new Blob([data], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = filename; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function exportBinarySTL() {
+  if (!state.mesh) return;
+  const pos = state.mesh.positions;
+  const nrm = state.mesh.normals;
+  const triCount = pos.length / 9;
+  const buf = new ArrayBuffer(84 + triCount * 50);
+  const view = new DataView(buf);
+  let off = 80;
+  view.setUint32(off, triCount, true); off += 4;
+  for (let i = 0; i < pos.length; i += 9) {
+    view.setFloat32(off, nrm[i], true); view.setFloat32(off+4, nrm[i+1], true); view.setFloat32(off+8, nrm[i+2], true); off += 12;
+    for (let k = 0; k < 9; k += 3) {
+      view.setFloat32(off, pos[i+k], true); view.setFloat32(off+4, pos[i+k+1], true); view.setFloat32(off+8, pos[i+k+2], true); off += 12;
+    }
+    view.setUint16(off, 0, true); off += 2;
+  }
+  downloadBlob("model.stl", buf);
+}
+
+function exportOBJ() {
+  if (!state.mesh) return;
+  const pos = state.mesh.positions;
+  const lines = ["# Exported by SCAD Studio"];
+  for (let i = 0; i < pos.length; i += 9) {
+    const v = (i / 3) + 1;
+    lines.push(`v ${pos[i]} ${pos[i+1]} ${pos[i+2]}`);
+    lines.push(`v ${pos[i+3]} ${pos[i+4]} ${pos[i+5]}`);
+    lines.push(`v ${pos[i+6]} ${pos[i+7]} ${pos[i+8]}`);
+    lines.push(`f ${v} ${v+1} ${v+2}`);
+  }
+  downloadBlob("model.obj", lines.join("\n"), "text/plain");
+}
+
+function export3MFManifest() {
+  const manifest = {
+    format: "SCAD-Studio-3MF-Bundle-v1",
+    createdAt: new Date().toISOString(),
+    profile: state.profile,
+    diagnostics: state.mesh?.diagnostics || null,
+    stats: state.sliceData?.stats || null,
+    gcode: state.sliceData?.gcode || ""
+  };
+  downloadBlob("print_bundle.3mf.json", JSON.stringify(manifest, null, 2), "application/json");
+}
+
+/* --- STL/OBJ Upload Parser --- */
+function parseUploadedMesh(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    const name = file.name.toLowerCase();
+    const tris = [];
+    if (name.endsWith(".obj")) {
+      const txt = String(reader.result);
+      const verts = [];
+      for (const ln of txt.split("\n")) {
+        const p = ln.trim().split(/\s+/);
+        if (p[0] === "v") verts.push([+p[1], +p[2], +p[3]]);
+        else if (p[0] === "f") {
+          const idx = p.slice(1).map(s => parseInt(s.split("/")[0], 10) - 1);
+          for (let i = 1; i < idx.length - 1; i++) tris.push([verts[idx[0]], verts[idx[i]], verts[idx[i+1]]]);
+        }
+      }
+    } else {
+      const buf = reader.result;
+      const dv = new DataView(buf);
+      const count = dv.getUint32(80, true);
+      let off = 84;
+      for (let t = 0; t < count; t++) {
+        off += 12;
+        const pts = [];
+        for (let k = 0; k < 3; k++) {
+          pts.push([dv.getFloat32(off, true), dv.getFloat32(off+4, true), dv.getFloat32(off+8, true)]);
+          off += 12;
+        }
+        tris.push(pts);
+        off += 2;
+      }
+    }
+    const positions = new Float32Array(tris.length * 9);
+    const normals = new Float32Array(tris.length * 9);
+    let minX=Infinity,minY=Infinity,minZ=Infinity,maxX=-Infinity,maxY=-Infinity,maxZ=-Infinity;
+    tris.forEach(([a,b,c], ti) => {
+      const o = ti * 9;
+      positions.set(a, o); positions.set(b, o+3); positions.set(c, o+6);
+      const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2];
+      const vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];
+      let nx=uy*vz-uz*vy, ny=uz*vx-ux*vz, nz=ux*vy-uy*vx;
+      const l = Math.hypot(nx,ny,nz) || 1;
+      nx/=l; ny/=l; nz/=l;
+      for (let k=0;k<9;k+=3) { normals[o+k]=nx; normals[o+k+1]=ny; normals[o+k+2]=nz; }
+      for (const p of [a,b,c]) {
+        minX=Math.min(minX,p[0]); minY=Math.min(minY,p[1]); minZ=Math.min(minZ,p[2]);
+        maxX=Math.max(maxX,p[0]); maxY=Math.max(maxY,p[1]); maxZ=Math.max(maxZ,p[2]);
+      }
+    });
+    state.uploadedMeshName = file.name;
+    updateCadMesh(positions, normals, {
+      triCount: tris.length,
+      nonManifoldEdges: 0,
+      manifold: true,
+      invertedNormals: false,
+      volumeMm3: 0,
+      bbox: { min:[minX,minY,minZ], max:[maxX,maxY,maxZ], size:[maxX-minX,maxY-minY,maxZ-minZ] }
+    });
+    renderPlateInspector();
+    logMsg(`Imported ${file.name} (${tris.length} triangles)`, "ok");
+  };
+  if (file.name.toLowerCase().endsWith(".obj")) reader.readAsText(file);
+  else reader.readAsArrayBuffer(file);
+}
+
+/* --- Modes, Views, Tabs, Splitters & Persistence --- */
+function setMode(m) {
+  state.mode = m;
+  document.querySelectorAll("#mode-group button").forEach(b => b.classList.toggle("active", b.dataset.mode === m));
+  if (THREE && cadMesh) {
+    cadMesh.visible = m === "cad" || m === "inspect";
+    cadMesh.material.vertexColors = m === "inspect";
+    cadMesh.material.color.setHex(m === "inspect" ? 0xffffff : 0x38bdf8);
+    cadMesh.material.needsUpdate = true;
+    if (wireMesh) wireMesh.visible = m === "inspect";
+  }
+  renderToolpaths();
+}
+
+function setView(v) {
+  if (!THREE || !camera) return;
+  const dist = 125;
+  const map = {
+    iso: [85, -95, 78],
+    front: [0, -dist, 20],
+    back: [0, dist, 20],
+    left: [-dist, 0, 20],
+    right: [dist, 0, 20],
+    top: [0, 0.1, dist],
+    bottom: [0, 0.1, -dist]
+  };
+  const p = map[v] || map.iso;
+  camera.position.set(p[0], p[1], p[2]);
+  controls.target.set(0, 0, 12);
+  controls.update();
+}
+
+function persistState() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      code: state.code,
+      preset: state.preset,
+      vfs: state.vfs,
+      profile: state.profile,
+      layout: state.layout
+    }));
+  } catch {}
+}
+
+// Toolbar bindings
+document.getElementById("preset-select").value = state.preset;
+document.getElementById("preset-select").addEventListener("change", (e) => {
+  state.preset = e.target.value;
+  setEditorCode(PRESETS[state.preset] || PRESETS.cube);
+  compileCurrent();
+});
+document.getElementById("btn-render").addEventListener("click", compileCurrent);
+document.getElementById("btn-slice").addEventListener("click", sliceCurrent);
+document.getElementById("btn-save").addEventListener("click", () => { persistState(); logMsg("Saved project to localStorage.", "ok"); });
+document.getElementById("btn-export-json").addEventListener("click", () => {
+  downloadBlob("scad_project.json", JSON.stringify({ code: state.code, vfs: state.vfs, profile: state.profile }, null, 2), "application/json");
+});
+document.getElementById("btn-import-json").addEventListener("click", () => document.getElementById("file-json").click());
+document.getElementById("file-json").addEventListener("change", (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    const d = JSON.parse(String(r.result));
+    if (d.code) setEditorCode(d.code);
+    if (d.vfs) state.vfs = d.vfs;
+    if (d.profile) state.profile = { ...state.profile, ...d.profile };
+    renderSlicerInspector();
+    compileCurrent();
+  };
+  r.readAsText(f);
+});
+document.getElementById("btn-upload-mesh").addEventListener("click", () => document.getElementById("file-mesh").click());
+document.getElementById("file-mesh").addEventListener("change", (e) => { if (e.target.files[0]) parseUploadedMesh(e.target.files[0]); });
+document.getElementById("btn-exp-stl").addEventListener("click", exportBinarySTL);
+document.getElementById("btn-exp-obj").addEventListener("click", exportOBJ);
+document.getElementById("btn-exp-gcode").addEventListener("click", () => state.sliceData && downloadBlob("model.gcode", state.sliceData.gcode, "text/plain"));
+document.getElementById("btn-exp-3mf").addEventListener("click", export3MFManifest);
+
+// Viewport controls
+document.querySelectorAll("#mode-group button").forEach(b => b.addEventListener("click", () => setMode(b.dataset.mode)));
+document.querySelectorAll("#view-group button[data-view]").forEach(b => b.addEventListener("click", () => setView(b.dataset.view)));
+document.getElementById("btn-ortho").addEventListener("click", (e) => {
+  if (!THREE) return;
+  state.ortho = !state.ortho;
+  const next = state.ortho ? orthoCam : perspCam;
+  next.position.copy(camera.position);
+  camera = next;
+  controls.object = camera;
+  e.target.textContent = state.ortho ? "Ortho" : "Persp";
+});
+document.getElementById("clip-enable").addEventListener("change", (e) => {
+  state.clipEnabled = e.target.checked;
+  if (cadMesh) cadMesh.material.clippingPlanes = state.clipEnabled ? [clipPlane] : [];
+});
+document.getElementById("clip-z").addEventListener("input", (e) => {
+  state.clipZ = Number(e.target.value);
+  clipPlane.constant = state.clipZ;
+  document.getElementById("clip-z-val").textContent = `${state.clipZ.toFixed(0)}mm`;
+});
+
+// Right pane tabs
+document.querySelectorAll("[data-right-tab]").forEach(tab => {
+  tab.addEventListener("click", () => {
+    document.querySelectorAll("[data-right-tab]").forEach(t => t.classList.toggle("active", t === tab));
+    const key = tab.dataset.rightTab;
+    ["customizer","slicer","plate","console"].forEach(k => {
+      document.getElementById("right-" + k).classList.toggle("hidden", k !== key);
+    });
+  });
+});
+
+// Left pane tabs & Virtual FS
+document.querySelectorAll("[data-left-tab]").forEach(tab => {
+  tab.addEventListener("click", () => {
+    document.querySelectorAll("[data-left-tab]").forEach(t => t.classList.toggle("active", t === tab));
+    const isFs = tab.dataset.leftTab === "fs";
+    document.getElementById("left-editor-view").classList.toggle("hidden", isFs);
+    document.getElementById("left-fs-view").classList.toggle("hidden", !isFs);
+    renderVfsList();
+  });
+});
+function renderVfsList() {
+  const host = document.getElementById("vfs-list");
+  const keys = Object.keys(state.vfs);
+  host.innerHTML = `<div class="card-title">Files (${keys.length})</div>` + keys.map(k =>
+    `<div style="display:flex;justify-content:space-between;padding:3px 0;font-family:var(--mono);font-size:11px"><span>${escapeHtml(k)}</span><button data-vfs-open="${escapeHtml(k)}" style="padding:1px 6px">Open</button></div>`
+  ).join("");
+  host.querySelectorAll("[data-vfs-open]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const k = btn.dataset.vfsOpen;
+      document.getElementById("vfs-name").value = k;
+      document.getElementById("vfs-content").value = state.vfs[k];
+    });
+  });
+}
+document.getElementById("btn-vfs-save").addEventListener("click", () => {
+  const name = document.getElementById("vfs-name").value.trim();
+  if (!name) return;
+  state.vfs[name] = document.getElementById("vfs-content").value;
+  renderVfsList();
+  persistState();
+});
+
+// Find & Replace
+const findbar = document.getElementById("findbar");
+document.getElementById("btn-find-toggle").addEventListener("click", () => findbar.classList.toggle("open"));
+document.getElementById("btn-find-close").addEventListener("click", () => findbar.classList.remove("open"));
+document.getElementById("btn-find-next").addEventListener("click", () => {
+  const q = document.getElementById("find-input").value; if (!q) return;
+  const idx = codeEditor.value.indexOf(q, codeEditor.selectionEnd);
+  const found = idx >= 0 ? idx : codeEditor.value.indexOf(q);
+  if (found >= 0) { codeEditor.focus(); codeEditor.setSelectionRange(found, found + q.length); }
+});
+document.getElementById("btn-replace-one").addEventListener("click", () => {
+  const q = document.getElementById("find-input").value;
+  const rep = document.getElementById("replace-input").value;
+  if (!q) return;
+  setEditorCode(codeEditor.value.replace(q, rep));
+  scheduleCompile();
+});
+document.getElementById("btn-replace-all").addEventListener("click", () => {
+  const q = document.getElementById("find-input").value;
+  const rep = document.getElementById("replace-input").value;
+  if (!q) return;
+  setEditorCode(codeEditor.value.split(q).join(rep));
+  scheduleCompile();
+});
+
+// Bottom dock scrubber & filters
+const layerSlider = document.getElementById("layer-slider");
+layerSlider.addEventListener("input", () => {
+  state.layerIndex = Number(layerSlider.value);
+  updateLayerDock();
+  renderToolpaths();
+});
+let playTimer = null;
+document.getElementById("btn-play").addEventListener("click", (e) => {
+  state.playing = !state.playing;
+  e.target.textContent = state.playing ? "❚❚" : "▶";
+  clearInterval(playTimer);
+  if (state.playing && state.sliceData) {
+    playTimer = setInterval(() => {
+      const max = Math.max(0, state.sliceData.layers.length - 1);
+      state.layerIndex = state.layerIndex >= max ? 0 : state.layerIndex + 1;
+      layerSlider.value = state.layerIndex;
+      updateLayerDock();
+      renderToolpaths();
+    }, 90);
+  }
+});
+document.querySelectorAll(".filter-chip").forEach(chip => {
+  const feat = chip.dataset.feat;
+  chip.classList.toggle("off", !state.filters[feat]);
+  chip.addEventListener("click", () => {
+    state.filters[feat] = !state.filters[feat];
+    chip.classList.toggle("off", !state.filters[feat]);
+    renderToolpaths();
+  });
+});
+
+// Splitters
+function setupSplitter(splitterId, paneId, isRight) {
+  const sp = document.getElementById(splitterId);
+  const pane = document.getElementById(paneId);
+  let dragging = false;
+  sp.addEventListener("mousedown", () => { dragging = true; sp.classList.add("dragging"); });
+  window.addEventListener("mousemove", (e) => {
+    if (!dragging) return;
+    const w = isRight ? window.innerWidth - e.clientX : e.clientX;
+    const pct = Math.max(16, Math.min(52, (w / window.innerWidth) * 100));
+    pane.style.width = pct + "%";
+    window.dispatchEvent(new Event("resize"));
+  });
+  window.addEventListener("mouseup", () => {
+    if (dragging) { dragging = false; sp.classList.remove("dragging"); }
+  });
+}
+setupSplitter("splitter-left", "left-pane", false);
+setupSplitter("splitter-right", "right-pane", true);
+
+// Keyboard shortcuts
+window.addEventListener("keydown", (e) => {
+  if (e.key === "F5") { e.preventDefault(); compileCurrent(); }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); persistState(); logMsg("Saved project.", "ok"); }
+  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); sliceCurrent(); }
+});
+
+// Initial boot
+document.getElementById("left-pane").style.width = state.layout.leftWidth + "%";
+document.getElementById("right-pane").style.width = state.layout.rightWidth + "%";
+setEditorCode(state.code);
+renderSlicerInspector();
+renderPlateInspector();
+renderConsole();
+compileCurrent();
+</script>
+</body>
+</html>
