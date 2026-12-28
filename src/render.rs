@@ -6,7 +6,7 @@ use crate::math::{abs_f64, clamp_f64, cos_deg, sin_deg, Vec3};
 use crate::scad::{EvalResult, PRESETS};
 use crate::slicer::{MoveKind, SlicerConfig, SlicerData};
 
-pub const EDITOR_CAP: usize = 4096;
+pub const EDITOR_CAP: usize = 36864;
 pub const TOP_BAR_H: usize = 30;
 pub const BOT_BAR_H: usize = 24;
 
